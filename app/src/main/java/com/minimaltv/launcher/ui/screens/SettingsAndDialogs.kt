@@ -376,7 +376,8 @@ fun AppOptionsDialog(
 fun TmdbDetailDialog(
     item: TmdbRecommendation,
     onDismiss: () -> Unit,
-    onOpenInProvider: (packageName: String) -> Unit
+    onOpenInProvider: (packageName: String) -> Unit,
+    onWatchTrailer: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -425,8 +426,14 @@ fun TmdbDetailDialog(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Incluido en tus suscripciones instaladas (sin pagos extra):",
-                    style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.Success)
+                    text = if (item.availableInstalledApps.isNotEmpty()) {
+                        "Incluido en tus suscripciones instaladas (sin pagos extra):"
+                    } else {
+                        "No detectado en tus suscripciones instaladas en este país:"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = if (item.availableInstalledApps.isNotEmpty()) MinimalColors.Success else MinimalColors.TextMuted
+                    )
                 )
 
                 LazyRow(
@@ -440,6 +447,16 @@ fun TmdbDetailDialog(
                             onClick = {
                                 onDismiss()
                                 onOpenInProvider(provider.packageName)
+                            }
+                        )
+                    }
+                    item {
+                        SettingsActionButton(
+                            label = "Ver tráiler",
+                            highlighted = item.availableInstalledApps.isEmpty(),
+                            onClick = {
+                                onDismiss()
+                                onWatchTrailer()
                             }
                         )
                     }

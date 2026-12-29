@@ -22,7 +22,8 @@ object StreamingAppCatalog {
         StreamingPlatformSpec(
             displayName = "Netflix",
             packageNames = setOf("com.netflix.ninja", "com.netflix.mediaclient"),
-            tmdbProviderIds = listOf(8)
+            tmdbProviderIds = listOf(8),
+            searchUriTemplate = "https://www.netflix.com/search?q={query}"
         ),
         StreamingPlatformSpec(
             displayName = "Prime Video",
@@ -30,27 +31,32 @@ object StreamingAppCatalog {
                 "com.amazon.amazonvideo.livingroom",
                 "com.amazon.avod.thirdpartyclient"
             ),
-            tmdbProviderIds = listOf(119, 9)
+            tmdbProviderIds = listOf(119, 9),
+            searchUriTemplate = "https://app.primevideo.com/search?phrase={query}"
         ),
         StreamingPlatformSpec(
             displayName = "Disney+",
             packageNames = setOf("com.disney.disneyplus"),
-            tmdbProviderIds = listOf(337)
+            tmdbProviderIds = listOf(337),
+            searchUriTemplate = "https://www.disneyplus.com/search?q={query}"
         ),
         StreamingPlatformSpec(
             displayName = "Max",
             packageNames = setOf("com.wbd.stream", "com.hbo.hbonow", "com.hbo.android.app"),
-            tmdbProviderIds = listOf(1899, 384)
+            tmdbProviderIds = listOf(1899, 384),
+            searchUriTemplate = "https://play.max.com/search?q={query}"
         ),
         StreamingPlatformSpec(
             displayName = "Apple TV+",
             packageNames = setOf("com.apple.atve.androidtv.appletv", "com.apple.atve.sony.appletv"),
-            tmdbProviderIds = listOf(350)
+            tmdbProviderIds = listOf(350),
+            searchUriTemplate = "https://tv.apple.com/search?term={query}"
         ),
         StreamingPlatformSpec(
             displayName = "Crunchyroll",
             packageNames = setOf("com.crunchyroll.crunchyroid"),
-            tmdbProviderIds = listOf(283)
+            tmdbProviderIds = listOf(283),
+            searchUriTemplate = "https://www.crunchyroll.com/search?q={query}"
         ),
         StreamingPlatformSpec(
             displayName = "Paramount+",
@@ -95,7 +101,8 @@ object StreamingAppCatalog {
         StreamingPlatformSpec(
             displayName = "Plex",
             packageNames = setOf("com.plexapp.android"),
-            tmdbProviderIds = listOf(538)
+            tmdbProviderIds = listOf(538),
+            searchUriTemplate = "https://watch.plex.tv/search?q={query}"
         ),
         // Plataformas multimedia locales / gratuitas (canales nativos de Android TV)
         StreamingPlatformSpec(
@@ -116,7 +123,8 @@ object StreamingAppCatalog {
         StreamingPlatformSpec(
             displayName = "Stremio",
             packageNames = setOf("com.stremio.one"),
-            tmdbProviderIds = emptyList()
+            tmdbProviderIds = emptyList(),
+            searchUriTemplate = "stremio:///search?search={query}"
         ),
         StreamingPlatformSpec(
             displayName = "Kodi",
@@ -202,6 +210,29 @@ object StreamingAppCatalog {
         launchIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
         return runCatching {
             context.startActivity(launchIntent)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Abre el tráiler oficial en español directamente en YouTube / SmartTube instalado.
+     */
+    fun openTrailerInYouTube(context: Context, title: String): Boolean {
+        val ytPackages = listOf(
+            "com.liskovsoft.smarttubetv.beta",
+            "com.teamsmart.videomanager.tv",
+            "com.google.android.youtube.tv"
+        )
+        val query = "$title trailer español"
+        val pm = context.packageManager
+        for (pkg in ytPackages) {
+            if (runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess) {
+                return launchApp(context, pkg, query)
+            }
+        }
+        val fallbackUri = Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(query)}")
+        return runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, fallbackUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         }.getOrDefault(false)
     }

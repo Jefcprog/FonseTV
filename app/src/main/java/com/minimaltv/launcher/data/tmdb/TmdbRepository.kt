@@ -26,6 +26,12 @@ data class TmdbFeedResult(
     val errorMessage: String? = null
 )
 
+data class TmdbSearchResult(
+    val includedInInstalledApps: List<TmdbRecommendation> = emptyList(),
+    val otherMatches: List<TmdbRecommendation> = emptyList(),
+    val errorMessage: String? = null
+)
+
 /**
  * Consulta la API de TMDB generando una fila de recomendaciones por CADA aplicación de streaming
  * instalada (ej. Netflix, Prime Video, Disney+, Max, Crunchyroll):
@@ -266,6 +272,146 @@ class TmdbRepository {
         return result
     }
 
+    /**
+     * Búsqueda universal en TMDB (películas y series en español) cruzada contra las suscripciones
+     * `flatrate` (0 % PPV) de las aplicaciones realmente instaladas en el televisor.
+     */
+    suspend fun searchUniversal(
+        apiKey: String,
+        proxyUrl: String = "",
+        region: String,
+        language: String,
+        query: String,
+        installedApps: List<AppItem>
+    ): TmdbSearchResult = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.length < 2) return@withContext TmdbSearchResult()
+
+        val cleanKey = apiKey.trim()
+        val baseUrl = resolveBaseUrl(proxyUrl)
+        if (cleanKey.isEmpty() && proxyUrl.isBlank()) {
+            return@withContext TmdbSearchResult(
+                errorMessage = "Configura un proxy o clave TMDB en Ajustes para buscar en catálogo."
+            )
+        }
+
+        val effectiveLang = language.ifBlank { "es-MX" }
+        val installedByProviderId = HashMap<Int, MatchedProvider>()
+        installedApps
+            .filter { !it.isHidden && it.tmdbProviderIds.isNotEmpty() }
+            .forEach { app ->
+                val displayName = StreamingAppCatalog.findByPackage(app.packageName)?.displayName ?: app.label
+                app.tmdbProviderIds.forEach { pid ->
+                    installedByProviderId.putIfAbsent(
+                        pid,
+                        MatchedProvider(
+                            providerId = pid,
+                            providerName = displayName,
+                            packageName = app.packageName
+                        )
+                    )
+                }
+            }
+
+        return@withContext runCatching {
+            val url = "$baseUrl/search/multi"
+                .toHttpUrl()
+                .newBuilder()
+                .addQueryParameter("query", cleanQuery)
+                .addQueryParameter("language", effectiveLang)
+                .addQueryParameter("include_adult", "false")
+                .addQueryParameter("page", "1")
+                .apply {
+                    if (cleanKey.isNotBlank() && !isBearerToken(cleanKey)) {
+                        addQueryParameter("api_key", cleanKey)
+                    }
+                }
+                .build()
+
+            val body = executeGet(url.toString(), cleanKey)
+            val parsed = json.decodeFromString<TmdbDiscoverResponse>(body)
+            val candidates = parsed.results
+                .filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                .take(10)
+
+            coroutineScope {
+                val enriched = candidates.map { dto ->
+                    async {
+                        val type = if (dto.mediaType == "tv") MediaType.TV else MediaType.MOVIE
+                        val flatrateIds = fetchFlatrateProviderIds(
+                            baseUrl = baseUrl,
+                            apiKey = cleanKey,
+                            mediaType = type,
+                            id = dto.id,
+                            region = region
+                        )
+                        val matchedApps = flatrateIds
+                            .mapNotNull { installedByProviderId[it] }
+                            .distinctBy { it.packageName }
+
+                        var title = (dto.title ?: dto.name).orEmpty().trim()
+                        var overview = dto.overview.orEmpty().trim()
+                        if (overview.isBlank() && effectiveLang != "es-ES") {
+                            val fallback = fetchSpanishFallbackDetails(baseUrl, cleanKey, type, dto.id)
+                            if (fallback != null) {
+                                if (title.isBlank()) title = (fallback.title ?: fallback.name).orEmpty().trim()
+                                if (!fallback.overview.isNullOrBlank()) overview = fallback.overview.trim()
+                            }
+                        }
+
+                        TmdbRecommendation(
+                            id = dto.id,
+                            title = title.ifBlank { "Sin título" },
+                            overview = overview.ifBlank { "Sin descripción disponible en español." },
+                            mediaType = type,
+                            posterUrl = dto.posterPath?.let { "$POSTER_BASE$it" },
+                            backdropUrl = dto.backdropPath?.let { "$BACKDROP_BASE$it" },
+                            releaseYear = (dto.releaseDate ?: dto.firstAirDate).orEmpty().take(4),
+                            voteAverage = dto.voteAverage ?: 0.0,
+                            availableInstalledApps = matchedApps
+                        )
+                    }
+                }.awaitAll()
+
+                val (included, others) = enriched.partition { it.availableInstalledApps.isNotEmpty() }
+                TmdbSearchResult(
+                    includedInInstalledApps = included,
+                    otherMatches = others
+                )
+            }
+        }.getOrElse { error ->
+            TmdbSearchResult(
+                errorMessage = "Error al buscar en catálogo: ${error.message ?: "sin conexión"}"
+            )
+        }
+    }
+
+    private fun fetchFlatrateProviderIds(
+        baseUrl: String,
+        apiKey: String,
+        mediaType: MediaType,
+        id: Int,
+        region: String
+    ): List<Int> {
+        val url = "$baseUrl/${mediaType.apiPath}/$id/watch/providers"
+            .toHttpUrl()
+            .newBuilder()
+            .apply {
+                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
+                    addQueryParameter("api_key", apiKey)
+                }
+            }
+            .build()
+
+        return runCatching {
+            val body = executeGet(url.toString(), apiKey)
+            val parsed = json.decodeFromString<TmdbWatchProvidersResponse>(body)
+            val country = parsed.results[region.uppercase()] ?: return emptyList()
+            // Exclusivamente flatrate (suscripción incluida): 0 % alquiler/compra (PPV)
+            country.flatrate.map { it.providerId }
+        }.getOrDefault(emptyList())
+    }
+
     private fun lookupSpanishTitle(
         baseUrl: String,
         apiKey: String,
@@ -362,6 +508,7 @@ private data class TmdbDiscoverResponse(
 @Serializable
 private data class TmdbMediaDto(
     val id: Int = 0,
+    @SerialName("media_type") val mediaType: String? = null,
     val title: String? = null,
     val name: String? = null,
     val overview: String? = null,
@@ -370,4 +517,19 @@ private data class TmdbMediaDto(
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("first_air_date") val firstAirDate: String? = null,
     @SerialName("vote_average") val voteAverage: Double? = null
+)
+
+@Serializable
+private data class TmdbWatchProvidersResponse(
+    val results: Map<String, TmdbCountryProvidersDto> = emptyMap()
+)
+
+@Serializable
+private data class TmdbCountryProvidersDto(
+    val flatrate: List<TmdbProviderDto> = emptyList()
+)
+
+@Serializable
+private data class TmdbProviderDto(
+    @SerialName("provider_id") val providerId: Int = 0
 )

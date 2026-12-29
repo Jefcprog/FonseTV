@@ -27,6 +27,7 @@ import com.minimaltv.launcher.data.tmdb.TmdbRepository
 import com.minimaltv.launcher.data.tvprovider.TvProviderRepository
 import com.minimaltv.launcher.overlay.RemoteShortcutAccessibilityService
 import com.minimaltv.launcher.overlay.SystemStatsOverlayService
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
 
 enum class LauncherTab(val label: String) {
     HOME("Inicio"),
+    SEARCH("Buscar"),
     APPS("Aplicaciones"),
     INPUTS("Entradas"),
     SETTINGS("Ajustes")
@@ -56,6 +58,12 @@ data class LauncherUiState(
     val perAppRecommendations: List<AppRecommendationRow> = emptyList(),
     val tmdbLoading: Boolean = false,
     val tmdbError: String? = null,
+    val searchQuery: String = "",
+    val searchLoading: Boolean = false,
+    val searchError: String? = null,
+    val searchMatchingApps: List<AppItem> = emptyList(),
+    val searchIncludedResults: List<TmdbRecommendation> = emptyList(),
+    val searchOtherResults: List<TmdbRecommendation> = emptyList(),
     val selectedAppForMenu: AppItem? = null,
     val selectedTmdbItem: TmdbRecommendation? = null,
     val showTmdbConfigDialog: Boolean = false,
@@ -80,6 +88,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+    private var searchJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -277,6 +286,90 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun openNativeRecommendation(item: NativeRecommendation) {
         tvProviderRepo.openRecommendation(item)
+    }
+
+    fun openTrailer(title: String) {
+        StreamingAppCatalog.openTrailerInYouTube(appContext, title)
+    }
+
+    fun updateSearchQuery(query: String) {
+        val trimmed = query.trim()
+        val matchingApps = if (trimmed.isBlank()) {
+            emptyList()
+        } else {
+            _uiState.value.visibleApps.filter {
+                it.label.contains(trimmed, ignoreCase = true) ||
+                    it.packageName.contains(trimmed, ignoreCase = true)
+            }
+        }
+        _uiState.update {
+            it.copy(
+                searchQuery = query,
+                searchMatchingApps = matchingApps,
+                searchError = null
+            )
+        }
+        if (trimmed.length >= 3) {
+            searchJob?.cancel()
+            searchJob = viewModelScope.launch {
+                delay(450L)
+                executeUniversalSearch(trimmed)
+            }
+        } else if (trimmed.isEmpty()) {
+            searchJob?.cancel()
+            _uiState.update {
+                it.copy(
+                    searchLoading = false,
+                    searchIncludedResults = emptyList(),
+                    searchOtherResults = emptyList()
+                )
+            }
+        }
+    }
+
+    fun submitUniversalSearch(query: String) {
+        val trimmed = query.trim()
+        updateSearchQuery(trimmed)
+        if (trimmed.length < 2) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            executeUniversalSearch(trimmed)
+        }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _uiState.update {
+            it.copy(
+                searchQuery = "",
+                searchLoading = false,
+                searchError = null,
+                searchMatchingApps = emptyList(),
+                searchIncludedResults = emptyList(),
+                searchOtherResults = emptyList()
+            )
+        }
+    }
+
+    private suspend fun executeUniversalSearch(query: String) {
+        val prefs = _uiState.value.prefs
+        _uiState.update { it.copy(searchLoading = true, searchError = null) }
+        val result = tmdbRepo.searchUniversal(
+            apiKey = prefs.tmdbApiKey,
+            proxyUrl = prefs.tmdbProxyUrl,
+            region = prefs.region,
+            language = prefs.language,
+            query = query,
+            installedApps = _uiState.value.allApps
+        )
+        _uiState.update {
+            it.copy(
+                searchLoading = false,
+                searchIncludedResults = result.includedInInstalledApps,
+                searchOtherResults = result.otherMatches,
+                searchError = result.errorMessage
+            )
+        }
     }
 
     fun switchToInput(inputId: String) {

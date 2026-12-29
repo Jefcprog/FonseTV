@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsInputHdmi
 import androidx.compose.material.icons.rounded.Tune
@@ -132,6 +133,12 @@ fun TopNavBar(
                 icon = Icons.Rounded.Home,
                 selected = activeTab == LauncherTab.HOME,
                 onClick = { onSelectTab(LauncherTab.HOME) }
+            )
+            NavPill(
+                label = LauncherTab.SEARCH.label,
+                icon = Icons.Rounded.Search,
+                selected = activeTab == LauncherTab.SEARCH,
+                onClick = { onSelectTab(LauncherTab.SEARCH) }
             )
             NavPill(
                 label = LauncherTab.APPS.label,
@@ -643,7 +650,8 @@ fun NativeMediaCard(
 fun TmdbPosterCard(
     item: TmdbRecommendation,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showProviderBadge: Boolean = false
 ) {
     Surface(
         onClick = onClick,
@@ -694,6 +702,27 @@ fun TmdbPosterCard(
                         )
                     )
             )
+
+            if (showProviderBadge && item.availableInstalledApps.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MinimalColors.Accent.copy(alpha = 0.92f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = item.availableInstalledApps.first().providerName,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
 
             if (item.voteAverage > 0.0) {
                 Box(

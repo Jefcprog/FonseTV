@@ -1,6 +1,8 @@
 package com.minimaltv.launcher
 
+import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
 import com.minimaltv.launcher.data.tvprovider.TvProviderRepository
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -22,6 +24,7 @@ import com.minimaltv.launcher.ui.screens.AllAppsScreen
 import com.minimaltv.launcher.ui.screens.AppOptionsDialog
 import com.minimaltv.launcher.ui.screens.HomeScreen
 import com.minimaltv.launcher.ui.screens.InputsScreen
+import com.minimaltv.launcher.ui.screens.SearchScreen
 import com.minimaltv.launcher.ui.screens.SettingsScreen
 import com.minimaltv.launcher.ui.screens.TmdbConfigDialog
 import com.minimaltv.launcher.ui.screens.TmdbDetailDialog
@@ -38,13 +41,43 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshAll(forceTmdb = false)
     }
 
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            ?.trim()
+        if (!spoken.isNullOrBlank()) {
+            viewModel.selectTab(LauncherTab.SEARCH)
+            viewModel.submitUniversalSearch(spoken)
+        }
+    }
+
+    private fun isVoiceSearchAvailable(): Boolean {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        return intent.resolveActivity(packageManager) != null
+    }
+
+    private fun startVoiceSearch() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Busca una película, serie o aplicación")
+        }
+        runCatching { voiceSearchLauncher.launch(intent) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val voiceAvailable = isVoiceSearchAvailable()
         setContent {
             MinimalTvTheme {
                 MinimalTvRoot(
                     viewModel = viewModel,
+                    voiceAvailable = voiceAvailable,
+                    onRequestVoiceSearch = ::startVoiceSearch,
                     onRequestTvPermission = {
                         tvListingsPermissionLauncher.launch(TvProviderRepository.PERMISSION_READ_TV_LISTINGS)
                     }
@@ -64,6 +97,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MinimalTvRoot(
     viewModel: LauncherViewModel,
+    voiceAvailable: Boolean,
+    onRequestVoiceSearch: () -> Unit,
     onRequestTvPermission: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -108,6 +143,18 @@ private fun MinimalTvRoot(
                     onOpenTmdbItem = viewModel::openTmdbDetail,
                     onOpenSettings = { viewModel.selectTab(LauncherTab.SETTINGS) },
                     onRequestTvPermission = onRequestTvPermission
+                )
+
+                LauncherTab.SEARCH -> SearchScreen(
+                    state = state,
+                    voiceAvailable = voiceAvailable,
+                    onQueryChange = viewModel::updateSearchQuery,
+                    onSubmitSearch = viewModel::submitUniversalSearch,
+                    onClearSearch = viewModel::clearSearch,
+                    onRequestVoiceSearch = onRequestVoiceSearch,
+                    onLaunchApp = { viewModel.launchApp(it.packageName) },
+                    onOpenAppMenu = viewModel::openAppMenu,
+                    onOpenTmdbItem = viewModel::openTmdbDetail
                 )
 
                 LauncherTab.APPS -> AllAppsScreen(
@@ -169,7 +216,8 @@ private fun MinimalTvRoot(
         TmdbDetailDialog(
             item = tmdbItem,
             onDismiss = viewModel::dismissTmdbDetail,
-            onOpenInProvider = { pkg -> viewModel.launchApp(pkg, tmdbItem.title) }
+            onOpenInProvider = { pkg -> viewModel.launchApp(pkg, tmdbItem.title) },
+            onWatchTrailer = { viewModel.openTrailer(tmdbItem.title) }
         )
     }
 }
