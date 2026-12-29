@@ -13,6 +13,13 @@ val localProps = Properties().apply {
     }
 }
 
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "com.minimaltv.launcher"
     compileSdk = 36
@@ -22,8 +29,8 @@ android {
         // Compatible desde Android TV 9 (API 28) hasta Google TV Android 12/14+.
         minSdk = 28
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         // Clave TMDB inyectada en tiempo de compilación (variable de entorno TMDB_API_KEY o local.properties).
         // Nunca se muestra en la interfaz del televisor.
@@ -34,6 +41,26 @@ android {
         buildConfigField("String", "DEFAULT_TMDB_API_KEY", "\"$tmdbKey\"")
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("FONSE_KEYSTORE_PATH")
+                ?: keystoreProps.getProperty("storeFile")
+            val ksPass = System.getenv("FONSE_KEYSTORE_PASSWORD")
+                ?: keystoreProps.getProperty("storePassword")
+            val alias = System.getenv("FONSE_KEY_ALIAS")
+                ?: keystoreProps.getProperty("keyAlias")
+            val keyPass = System.getenv("FONSE_KEY_PASSWORD")
+                ?: keystoreProps.getProperty("keyPassword")
+
+            if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !alias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -42,8 +69,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Firma de depuración para instalación directa por ADB en tu TV sin fricción.
-            signingConfig = signingConfigs.getByName("debug")
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile?.exists() == true) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
