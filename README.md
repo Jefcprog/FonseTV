@@ -26,20 +26,23 @@ Interfaz de televisor hecha desde cero en **Kotlin + Jetpack Compose for TV** pa
 
 ## Paso 2: Compilar el APK
 
-1. Abre la carpeta `minimal-tv-launcher` en **Android Studio** (usa automáticamente su JDK integrado y Gradle 8.13).
-2. Ve al menú **Build → Build Bundle(s) / APK(s) → Build APK(s)** (o desde la terminal de Android Studio ejecuta `gradle assembleRelease` / `gradle assembleDebug`).
+1. Abre la carpeta `minimal-tv-launcher` en **Android Studio** (usa su JBR integrado y Gradle 9.6 / AGP 9.0.1).
+2. Copia `keystore.properties.example` como `keystore.properties` (archivo ignorado por Git) apuntando a tu keystore de firma release.
+3. Ejecuta `.\gradlew.bat assembleRelease` (o `assembleDebug`). Ningún build `release` incrusta claves TMDB desde `local.properties` ni variables de entorno.
 
 El APK generado quedará en:
-`app\build\outputs\apk\debug\app-debug.apk` (o `release\app-release.apk` si compilas en modo Release).
+`app\build\outputs\apk\release\app-release.apk` (o `debug\app-debug.apk`).
 
 ---
 
-## Paso 3: Obtener clave gratuita de TMDB (opcional, 2 minutos)
+## Paso 3: Configurar TMDB desde el televisor (Ajustes en release)
 
-Para las filas de **Películas en tus apps** y **Series en tus apps** (100% solo suscripción, sin PPV):
+En builds **release**, `AdbConfigReceiver` tiene `android:exported="false"` por seguridad y ningún APK incluye claves embebidas. Configura el catálogo directamente desde el televisor en **Fonse TV → Ajustes → Configurar TMDB**:
 
-1. Crea una cuenta gratuita en [themoviedb.org](https://www.themoviedb.org/).
-2. Ve a **Ajustes → API** y copia tu **Clave de API (v3)** o tu **Token de acceso de lectura (v4)** (MinimalTV acepta ambos).
+* **Modo Directo (TMDB):** ingresa tu propia clave API v3 o token Bearer de [themoviedb.org](https://www.themoviedb.org/) (solo se envía a `api.themoviedb.org`, nunca se muestra en claro).
+* **Modo Proxy propio:** ingresa la URL base de tu proxy (`https://...` o IP local `http://192.168.x.x:puerto/3`). En modo proxy **nunca se envía ninguna clave TMDB** ni en la URL ni en las cabeceras, y no hay fallback silencioso a TMDB directo si el proxy falla.
+
+*(Sin TMDB configurado, las apps instaladas, la búsqueda local de apps, *Seguir viendo*, Entradas HDMI y los overlays siguen funcionando con normalidad).*
 
 ---
 
@@ -61,11 +64,12 @@ cd scripts
 
 > Cambia `-Region` a tu país (`EC`, `CO`, `MX`, `ES`, `AR`, `CL`, `PE`, `US`) y `-Language` a `es-MX` o `es-ES`. En builds `release`, configura el proxy o clave TMDB desde **Ajustes → Fuente TMDB** en el televisor.
 
-### Actualizar proxy o clave TMDB en builds debug
+### Actualizar proxy o clave TMDB en builds debug (NO aplica a release)
 
 ```powershell
 .\configurar_tmdb.ps1 -TvIp 192.168.100.2 -TmdbProxyUrl "https://tu-proxy-tmdb/3" -Region EC -Language es-MX
 ```
+> En builds `release`, este script detectará que el paquete no es `DEBUGGABLE` y te indicará configurar TMDB desde **Ajustes → Configurar TMDB** en el televisor.
 
 ### Volver a Google TV de fábrica (100% reversible)
 

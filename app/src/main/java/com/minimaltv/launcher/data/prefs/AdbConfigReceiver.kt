@@ -3,6 +3,9 @@ package com.minimaltv.launcher.data.prefs
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.minimaltv.launcher.data.model.TmdbConnectionMode
+import com.minimaltv.launcher.data.tmdb.ProxyValidationResult
+import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,8 +29,16 @@ class AdbConfigReceiver : BroadcastReceiver() {
         val repo = LauncherPreferencesRepository(context.applicationContext)
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (!apiKey.isNullOrBlank()) repo.updateTmdbApiKey(apiKey)
-                if (!proxyUrl.isNullOrBlank()) repo.updateTmdbProxyUrl(proxyUrl)
+                if (!proxyUrl.isNullOrBlank()) {
+                    val check = TmdbEndpointValidator.validateProxyUrl(proxyUrl)
+                    if (check is ProxyValidationResult.Valid) {
+                        repo.updateTmdbProxyUrl(check.normalizedUrl)
+                        repo.updateTmdbMode(TmdbConnectionMode.PROXY)
+                    }
+                } else if (!apiKey.isNullOrBlank()) {
+                    repo.updateTmdbApiKey(apiKey)
+                    repo.updateTmdbMode(TmdbConnectionMode.DIRECT)
+                }
                 if (!region.isNullOrBlank()) repo.updateRegion(region)
                 if (!language.isNullOrBlank()) repo.updateLanguage(language)
             } finally {

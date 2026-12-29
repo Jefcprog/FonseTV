@@ -29,21 +29,8 @@ android {
         // Compatible desde Android TV 9 (API 28) hasta Google TV Android 12/14+.
         minSdk = 28
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
-
-        // Proxy o clave TMDB opcionales inyectados en tiempo de compilación (env vars o local.properties).
-        // Nunca se muestran claves en claro en la interfaz ni se suben al repositorio.
-        val tmdbProxyUrl = System.getenv("TMDB_PROXY_URL")
-            ?: (project.findProperty("TMDB_PROXY_URL") as? String)
-            ?: localProps.getProperty("TMDB_PROXY_URL")
-            ?: ""
-        val tmdbKey = System.getenv("TMDB_API_KEY")
-            ?: (project.findProperty("TMDB_API_KEY") as? String)
-            ?: localProps.getProperty("TMDB_API_KEY")
-            ?: ""
-        buildConfigField("String", "DEFAULT_TMDB_PROXY_URL", "\"$tmdbProxyUrl\"")
-        buildConfigField("String", "DEFAULT_TMDB_API_KEY", "\"$tmdbKey\"")
+        versionCode = 3
+        versionName = "1.1.1"
     }
 
     signingConfigs {
@@ -67,7 +54,22 @@ android {
     }
 
     buildTypes {
+        debug {
+            val debugTmdbProxy = System.getenv("TMDB_PROXY_URL")
+                ?: (project.findProperty("TMDB_PROXY_URL") as? String)
+                ?: localProps.getProperty("TMDB_PROXY_URL")
+                ?: ""
+            val debugTmdbKey = System.getenv("TMDB_API_KEY")
+                ?: (project.findProperty("TMDB_API_KEY") as? String)
+                ?: localProps.getProperty("TMDB_API_KEY")
+                ?: ""
+            buildConfigField("String", "DEFAULT_TMDB_PROXY_URL", "\"$debugTmdbProxy\"")
+            buildConfigField("String", "DEFAULT_TMDB_API_KEY", "\"$debugTmdbKey\"")
+        }
         release {
+            // Ningún APK release debe incorporar claves ni URLs locales desde local.properties o env vars.
+            buildConfigField("String", "DEFAULT_TMDB_PROXY_URL", "\"\"")
+            buildConfigField("String", "DEFAULT_TMDB_API_KEY", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -127,4 +129,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
+
+    // Pruebas unitarias JVM (validación TMDB Directo/Proxy sin claves reales)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
 }

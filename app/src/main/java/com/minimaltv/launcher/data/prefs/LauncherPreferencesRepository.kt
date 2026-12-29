@@ -15,6 +15,7 @@ import com.minimaltv.launcher.data.model.OverlayCorner
 import com.minimaltv.launcher.data.model.OverlayShortcut
 import com.minimaltv.launcher.data.model.RemapAction
 import com.minimaltv.launcher.data.model.RemappableButton
+import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -25,6 +26,7 @@ private val Context.launcherDataStore: DataStore<Preferences> by preferencesData
 class LauncherPreferencesRepository(private val context: Context) {
 
     private object Keys {
+        val TMDB_MODE = stringPreferencesKey("tmdb_mode")
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
         val TMDB_PROXY_URL = stringPreferencesKey("tmdb_proxy_url")
         val REGION = stringPreferencesKey("region")
@@ -47,6 +49,14 @@ class LauncherPreferencesRepository(private val context: Context) {
         val effectiveKey = if (savedKey.isNotBlank()) savedKey else BuildConfig.DEFAULT_TMDB_API_KEY
         val savedProxy = prefs[Keys.TMDB_PROXY_URL].orEmpty().trim()
         val effectiveProxy = if (savedProxy.isNotBlank()) savedProxy else BuildConfig.DEFAULT_TMDB_PROXY_URL
+        val savedModeRaw = prefs[Keys.TMDB_MODE]
+        val effectiveMode = if (!savedModeRaw.isNullOrBlank()) {
+            runCatching { TmdbConnectionMode.valueOf(savedModeRaw) }.getOrDefault(TmdbConnectionMode.DIRECT)
+        } else if (effectiveProxy.isNotBlank()) {
+            TmdbConnectionMode.PROXY
+        } else {
+            TmdbConnectionMode.DIRECT
+        }
         val pinnedRaw = prefs[Keys.PINNED_PACKAGES].orEmpty()
         val pinnedList = pinnedRaw
             .split(",")
@@ -67,6 +77,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val remaps = parseButtonRemaps(prefs[Keys.BUTTON_REMAPS])
 
         LauncherPrefs(
+            tmdbMode = effectiveMode,
             tmdbApiKey = effectiveKey,
             tmdbProxyUrl = effectiveProxy,
             hasCustomTmdbKey = savedKey.isNotBlank(),
@@ -86,6 +97,10 @@ class LauncherPreferencesRepository(private val context: Context) {
         )
     }
 
+    suspend fun updateTmdbMode(mode: TmdbConnectionMode) {
+        context.launcherDataStore.edit { it[Keys.TMDB_MODE] = mode.name }
+    }
+
     suspend fun updateTmdbApiKey(apiKey: String) {
         context.launcherDataStore.edit { it[Keys.TMDB_API_KEY] = apiKey.trim() }
     }
@@ -96,6 +111,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun clearCustomTmdbCredentials() {
         context.launcherDataStore.edit {
+            it.remove(Keys.TMDB_MODE)
             it.remove(Keys.TMDB_API_KEY)
             it.remove(Keys.TMDB_PROXY_URL)
         }

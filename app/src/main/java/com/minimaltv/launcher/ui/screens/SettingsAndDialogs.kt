@@ -50,9 +50,12 @@ import com.minimaltv.launcher.data.model.NightModeLevel
 import com.minimaltv.launcher.data.model.OverlayCorner
 import com.minimaltv.launcher.data.model.RemapAction
 import com.minimaltv.launcher.data.model.RemappableButton
+import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.data.system.SleepTimerManager
 import com.minimaltv.launcher.data.system.SystemStatsProvider
+import com.minimaltv.launcher.data.tmdb.ProxyValidationResult
+import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
 import com.minimaltv.launcher.ui.LauncherUiState
 import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
@@ -214,14 +217,18 @@ fun SettingsScreen(
                 }
                 item {
                     val tmdbStatus = when {
-                        state.prefs.tmdbProxyUrl.isNotBlank() -> "Proxy TMDB activo"
-                        state.prefs.hasCustomTmdbKey -> "Clave TMDB propia"
-                        state.prefs.hasTmdbSource -> "TMDB integrado"
-                        else -> "Configurar TMDB"
+                        state.prefs.tmdbMode == TmdbConnectionMode.PROXY && state.prefs.tmdbProxyUrl.isNotBlank() ->
+                            "Proxy TMDB activo"
+                        state.prefs.tmdbMode == TmdbConnectionMode.DIRECT && state.prefs.hasCustomTmdbKey ->
+                            "TMDB directo (clave propia)"
+                        state.prefs.hasTmdbSource ->
+                            "Fuente TMDB activa"
+                        else ->
+                            "Configurar TMDB"
                     }
                     SettingsActionButton(
                         label = tmdbStatus,
-                        highlighted = state.prefs.tmdbProxyUrl.isNotBlank() || state.prefs.hasCustomTmdbKey,
+                        highlighted = state.prefs.hasTmdbSource,
                         onClick = onOpenTmdbConfig
                     )
                 }
@@ -541,20 +548,23 @@ fun TmdbDetailDialog(
 
 @Composable
 fun TmdbConfigDialog(
+    currentMode: TmdbConnectionMode,
     currentProxyUrl: String,
     hasCustomKey: Boolean,
     hasAnySource: Boolean,
-    onSave: (proxyUrl: String, newApiKey: String) -> Unit,
+    onSave: (mode: TmdbConnectionMode, proxyUrl: String, newApiKey: String) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var selectedMode by remember(currentMode) { mutableStateOf(currentMode) }
     var proxyInput by remember(currentProxyUrl) { mutableStateOf(currentProxyUrl) }
     var apiKeyInput by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
-                .width(560.dp)
+                .width(580.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(MinimalColors.Surface)
                 .padding(24.dp),
@@ -565,44 +575,79 @@ fun TmdbConfigDialog(
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = "Puedes usar tu propio proxy HTTPS/LAN (recomendado para no guardar claves en el TV) o ingresar tu propia clave de TMDB. Las claves nunca se muestran en claro.",
+                text = "Elige conexión directa con tu propia clave TMDB o conexión mediante proxy propio. En modo Proxy jamás se reenvía ninguna clave TMDB.",
                 style = MaterialTheme.typography.bodyMedium
             )
 
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(TmdbConnectionMode.entries, key = { it.name }) { mode ->
+                    SettingsActionButton(
+                        label = mode.labelEs,
+                        highlighted = selectedMode == mode,
+                        onClick = {
+                            selectedMode = mode
+                            validationError = null
+                        }
+                    )
+                }
+            }
+
             val estado = when {
-                currentProxyUrl.isNotBlank() -> "Estado actual: Proxy configurado"
-                hasCustomKey -> "Estado actual: Clave propia guardada (oculta)"
-                hasAnySource -> "Estado actual: Fuente predeterminada activa"
-                else -> "Estado actual: Sin fuente configurada"
+                currentMode == TmdbConnectionMode.PROXY && currentProxyUrl.isNotBlank() ->
+                    "Estado actual: Proxy configurado (sin envío de clave TMDB)"
+                currentMode == TmdbConnectionMode.DIRECT && hasCustomKey ->
+                    "Estado actual: Conexión directa con clave propia guardada (oculta)"
+                hasAnySource ->
+                    "Estado actual: Fuente activa"
+                else ->
+                    "Estado actual: Sin configurar (la búsqueda de apps locales sigue funcionando)"
             }
             Text(
                 text = estado,
                 style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.Accent)
             )
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "URL de Proxy TMDB (opcional, ej. https://mi-proxy.workers.dev/3)",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                TvDialogInputField(
-                    value = proxyInput,
-                    onValueChange = { proxyInput = it },
-                    placeholder = "https://tu-proxy-tmdb/3",
-                    masked = false
-                )
+            if (selectedMode == TmdbConnectionMode.PROXY) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "URL base del Proxy TMDB (https://... o IP local http://192.168.x.x:puerto/3)",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    TvDialogInputField(
+                        value = proxyInput,
+                        onValueChange = {
+                            proxyInput = it
+                            validationError = null
+                        },
+                        placeholder = "https://tu-proxy-tmdb/3",
+                        masked = false
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Clave API propia de TMDB (solo se envía a api.themoviedb.org; nunca se muestra en claro)",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    TvDialogInputField(
+                        value = apiKeyInput,
+                        onValueChange = {
+                            apiKeyInput = it
+                            validationError = null
+                        },
+                        placeholder = if (hasCustomKey) "•••••••••••••••• (guardada)" else "Pega tu clave TMDB v3 o Bearer",
+                        masked = true
+                    )
+                }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!validationError.isNullOrBlank()) {
                 Text(
-                    text = "Clave API propia de TMDB (opcional, deja vacío para conservar la actual)",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                TvDialogInputField(
-                    value = apiKeyInput,
-                    onValueChange = { apiKeyInput = it },
-                    placeholder = if (hasCustomKey) "•••••••••••••••• (guardada)" else "Pega tu clave TMDB v3 o Bearer",
-                    masked = true
+                    text = validationError!!,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = MinimalColors.Danger)
                 )
             }
 
@@ -614,13 +659,33 @@ fun TmdbConfigDialog(
                     SettingsActionButton(
                         label = "Guardar",
                         highlighted = true,
-                        onClick = { onSave(proxyInput, apiKeyInput) }
+                        onClick = {
+                            when (selectedMode) {
+                                TmdbConnectionMode.PROXY -> {
+                                    when (val check = TmdbEndpointValidator.validateProxyUrl(proxyInput)) {
+                                        is ProxyValidationResult.Invalid -> validationError = check.errorMessage
+                                        is ProxyValidationResult.Valid -> {
+                                            validationError = null
+                                            onSave(TmdbConnectionMode.PROXY, check.normalizedUrl, "")
+                                        }
+                                    }
+                                }
+                                TmdbConnectionMode.DIRECT -> {
+                                    if (apiKeyInput.isBlank() && !hasCustomKey) {
+                                        validationError = "Ingresa tu clave API de TMDB o cambia a modo Proxy."
+                                    } else {
+                                        validationError = null
+                                        onSave(TmdbConnectionMode.DIRECT, currentProxyUrl, apiKeyInput)
+                                    }
+                                }
+                            }
+                        }
                     )
                 }
                 if (currentProxyUrl.isNotBlank() || hasCustomKey) {
                     item {
                         SettingsActionButton(
-                            label = "Restablecer",
+                            label = "Borrar credenciales",
                             highlighted = false,
                             onClick = onClear
                         )

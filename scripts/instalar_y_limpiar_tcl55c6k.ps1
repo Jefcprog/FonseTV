@@ -95,15 +95,20 @@ foreach ($up in $userPkgs) {
     }
 }
 
-# Configurar TMDB, país e idioma sin teclear en el mando (solo activo en builds debug; en release usar Ajustes)
-$broadcastArgs = @("-s", $target, "shell", "am", "broadcast", "-a", "com.minimaltv.launcher.ACTION_CONFIGURE", "-n", "com.minimaltv.launcher/.data.prefs.AdbConfigReceiver", "--es", "region", $Region, "--es", "language", $Language)
-if (-not [string]::IsNullOrWhiteSpace($TmdbApiKey)) {
-    $broadcastArgs += @("--es", "tmdb_api_key", $TmdbApiKey)
+# Configurar TMDB solo si el APK instalado es debug (en release AdbConfigReceiver tiene exported=false)
+$pkgDump = (& $adb -s $target shell "dumpsys package com.minimaltv.launcher" 2>&1) -join "`n"
+if ($pkgDump -match "DEBUGGABLE") {
+    $broadcastArgs = @("-s", $target, "shell", "am", "broadcast", "-a", "com.minimaltv.launcher.ACTION_CONFIGURE", "-n", "com.minimaltv.launcher/.data.prefs.AdbConfigReceiver", "--es", "region", $Region, "--es", "language", $Language)
+    if (-not [string]::IsNullOrWhiteSpace($TmdbProxyUrl)) {
+        $broadcastArgs += @("--es", "tmdb_proxy_url", $TmdbProxyUrl)
+    } elseif (-not [string]::IsNullOrWhiteSpace($TmdbApiKey)) {
+        $broadcastArgs += @("--es", "tmdb_api_key", $TmdbApiKey)
+    }
+    & $adb @broadcastArgs | Out-Null
+} elseif (-not [string]::IsNullOrWhiteSpace($TmdbApiKey) -or -not [string]::IsNullOrWhiteSpace($TmdbProxyUrl)) {
+    Write-Warning "El APK instalado es RELEASE: AdbConfigReceiver está desactivado externamente (exported=false)."
+    Write-Warning "Configura tu clave TMDB o URL de proxy desde Fonse TV -> Ajustes -> Configurar TMDB."
 }
-if (-not [string]::IsNullOrWhiteSpace($TmdbProxyUrl)) {
-    $broadcastArgs += @("--es", "tmdb_proxy_url", $TmdbProxyUrl)
-}
-& $adb @broadcastArgs 2>$null | Out-Null
 
 # Debloat seguro y reversible (NUNCA toca drivers de imagen AiPQ, HDMI 2.1, 144 Hz, Wi-Fi, Bluetooth, DRM ni Chromecast)
 if ($Debloat) {

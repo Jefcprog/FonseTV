@@ -6,6 +6,7 @@ import com.minimaltv.launcher.data.model.AppRecommendationRow
 import com.minimaltv.launcher.data.model.MatchedProvider
 import com.minimaltv.launcher.data.model.MediaType
 import com.minimaltv.launcher.data.model.NativeRecommendation
+import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -33,18 +34,65 @@ data class TmdbSearchResult(
 )
 
 /**
- * Consulta la API de TMDB generando una fila de recomendaciones por CADA aplicación de streaming
- * instalada (ej. Netflix, Prime Video, Disney+, Max, Crunchyroll):
- *  1) Tipo de monetización `flatrate` (suscripción incluida) -> 0 % PPV, 0 % alquiler, 0 % compra.
- *  2) Español de Latinoamérica (`es-MX`), con respaldo automático a `es-ES` si falta descripción,
- *     garantizando títulos y sinopsis siempre en español.
+ * Consulta TMDB separando estrictamente conexión directa y proxy:
+ *  1) Modo DIRECT: envía la clave del usuario únicamente al destino oficial de TMDB (`directBaseUrl`).
+ *  2) Modo PROXY: valida la URL del proxy, nunca envía `api_key` ni `Authorization` de TMDB
+ *     (ni siquiera si existe una clave guardada del modo directo) y nunca hace fallback silencioso
+ *     a TMDB directo cuando el proxy es inválido o está caído.
+ *  3) Solo monetización `flatrate` (0 % PPV) en español (`es-MX` con respaldo `es-ES`).
  */
-class TmdbRepository {
-
-    private val client = OkHttpClient.Builder()
+class TmdbRepository internal constructor(
+    private val directBaseUrl: String = DEFAULT_TMDB_BASE,
+    private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
+) {
+
+    constructor() : this(directBaseUrl = DEFAULT_TMDB_BASE)
+
+    private sealed class EndpointResolution {
+        data class Ready(
+            val mode: TmdbConnectionMode,
+            val baseUrl: String,
+            val directApiKeyOnly: String
+        ) : EndpointResolution()
+
+        data object NotConfigured : EndpointResolution()
+        data class Invalid(val errorMessage: String) : EndpointResolution()
+    }
+
+    private fun resolveEndpoint(
+        mode: TmdbConnectionMode,
+        apiKey: String,
+        proxyUrl: String
+    ): EndpointResolution {
+        return when (mode) {
+            TmdbConnectionMode.PROXY -> {
+                when (val check = TmdbEndpointValidator.validateProxyUrl(proxyUrl)) {
+                    is ProxyValidationResult.Invalid -> EndpointResolution.Invalid(check.errorMessage)
+                    is ProxyValidationResult.Valid -> EndpointResolution.Ready(
+                        mode = TmdbConnectionMode.PROXY,
+                        baseUrl = check.normalizedUrl,
+                        // Regla estricta: en modo PROXY jamás se envía la clave TMDB (ni query ni cabecera)
+                        directApiKeyOnly = ""
+                    )
+                }
+            }
+            TmdbConnectionMode.DIRECT -> {
+                val cleanKey = apiKey.trim()
+                if (cleanKey.isEmpty()) {
+                    EndpointResolution.NotConfigured
+                } else {
+                    EndpointResolution.Ready(
+                        mode = TmdbConnectionMode.DIRECT,
+                        baseUrl = directBaseUrl.trimEnd('/'),
+                        directApiKeyOnly = cleanKey
+                    )
+                }
+            }
+        }
+    }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -57,22 +105,22 @@ class TmdbRepository {
     private val titleTranslationCache = ConcurrentHashMap<String, String>()
 
     suspend fun localizeWatchNextTitles(
+        mode: TmdbConnectionMode = TmdbConnectionMode.DIRECT,
         apiKey: String,
         proxyUrl: String = "",
         language: String,
         items: List<NativeRecommendation>
     ): List<NativeRecommendation> = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
-        val baseUrl = resolveBaseUrl(proxyUrl)
-        if ((cleanKey.isEmpty() && proxyUrl.isBlank()) || items.isEmpty()) return@withContext items
+        if (items.isEmpty()) return@withContext items
+        val endpoint = resolveEndpoint(mode, apiKey, proxyUrl) as? EndpointResolution.Ready
+            ?: return@withContext items
 
         coroutineScope {
             items.map { item ->
                 async {
-                    val cacheKey = "$language|${item.title.lowercase()}"
+                    val cacheKey = "${endpoint.baseUrl}|$language|${item.title.lowercase()}"
                     val localized = titleTranslationCache[cacheKey] ?: lookupSpanishTitle(
-                        baseUrl = baseUrl,
-                        apiKey = cleanKey,
+                        endpoint = endpoint,
                         language = language,
                         rawTitle = item.title
                     )?.also { titleTranslationCache[cacheKey] = it }
@@ -88,6 +136,7 @@ class TmdbRepository {
     }
 
     suspend fun loadRecommendationsByApp(
+        mode: TmdbConnectionMode = TmdbConnectionMode.DIRECT,
         apiKey: String,
         proxyUrl: String = "",
         region: String,
@@ -95,10 +144,10 @@ class TmdbRepository {
         installedApps: List<AppItem>,
         forceRefresh: Boolean = false
     ): TmdbFeedResult = withContext(Dispatchers.IO) {
-        val cleanKey = apiKey.trim()
-        val baseUrl = resolveBaseUrl(proxyUrl)
-        if (cleanKey.isEmpty() && proxyUrl.isBlank()) {
-            return@withContext TmdbFeedResult()
+        val endpoint = when (val resolved = resolveEndpoint(mode, apiKey, proxyUrl)) {
+            is EndpointResolution.NotConfigured -> return@withContext TmdbFeedResult()
+            is EndpointResolution.Invalid -> return@withContext TmdbFeedResult(errorMessage = resolved.errorMessage)
+            is EndpointResolution.Ready -> resolved
         }
 
         val effectiveLang = language.ifBlank { "es-MX" }
@@ -113,7 +162,9 @@ class TmdbRepository {
         }
 
         val signature = buildString {
-            append(baseUrl).append('|').append(cleanKey).append('|').append(region).append('|').append(effectiveLang).append('|')
+            append(endpoint.mode.name).append('|').append(endpoint.baseUrl).append('|')
+                .append(endpoint.directApiKeyOnly.hashCode()).append('|')
+                .append(region).append('|').append(effectiveLang).append('|')
             append(streamingApps.joinToString(",") { "${it.packageName}:${it.tmdbProviderIds.joinToString("+")}" })
         }
         val now = System.currentTimeMillis()
@@ -123,6 +174,7 @@ class TmdbRepository {
 
         return@withContext runCatching {
             coroutineScope {
+                var firstFailure: Throwable? = null
                 val rows = streamingApps.map { app ->
                     async {
                         val spec = StreamingAppCatalog.findByPackage(app.packageName)
@@ -135,28 +187,30 @@ class TmdbRepository {
                         )
 
                         val moviesDeferred = async {
-                            discoverForProvider(
-                                baseUrl = baseUrl,
-                                apiKey = cleanKey,
-                                mediaType = MediaType.MOVIE,
-                                region = region,
-                                language = effectiveLang,
-                                providerIdsParam = providerIdsParam,
-                                provider = primaryProvider,
-                                limit = 8
-                            )
+                            runCatching {
+                                discoverForProvider(
+                                    endpoint = endpoint,
+                                    mediaType = MediaType.MOVIE,
+                                    region = region,
+                                    language = effectiveLang,
+                                    providerIdsParam = providerIdsParam,
+                                    provider = primaryProvider,
+                                    limit = 8
+                                )
+                            }.onFailure { if (firstFailure == null) firstFailure = it }.getOrDefault(emptyList())
                         }
                         val seriesDeferred = async {
-                            discoverForProvider(
-                                baseUrl = baseUrl,
-                                apiKey = cleanKey,
-                                mediaType = MediaType.TV,
-                                region = region,
-                                language = effectiveLang,
-                                providerIdsParam = providerIdsParam,
-                                provider = primaryProvider,
-                                limit = 8
-                            )
+                            runCatching {
+                                discoverForProvider(
+                                    endpoint = endpoint,
+                                    mediaType = MediaType.TV,
+                                    region = region,
+                                    language = effectiveLang,
+                                    providerIdsParam = providerIdsParam,
+                                    provider = primaryProvider,
+                                    limit = 8
+                                )
+                            }.onFailure { if (firstFailure == null) firstFailure = it }.getOrDefault(emptyList())
                         }
 
                         val movies = moviesDeferred.await()
@@ -176,6 +230,12 @@ class TmdbRepository {
                     }
                 }.awaitAll().filterNotNull()
 
+                if (rows.isEmpty() && firstFailure != null) {
+                    return@coroutineScope TmdbFeedResult(
+                        errorMessage = formatTransportError(endpoint.mode, firstFailure!!)
+                    )
+                }
+
                 val feed = TmdbFeedResult(perAppRows = rows)
                 cachedSignature = signature
                 cachedTimestampMs = now
@@ -183,15 +243,12 @@ class TmdbRepository {
                 feed
             }
         }.getOrElse { error ->
-            TmdbFeedResult(
-                errorMessage = "No se pudo actualizar el catálogo en español: ${error.message ?: "error de red"}"
-            )
+            TmdbFeedResult(errorMessage = formatTransportError(endpoint.mode, error))
         }
     }
 
     private suspend fun discoverForProvider(
-        baseUrl: String,
-        apiKey: String,
+        endpoint: EndpointResolution.Ready,
         mediaType: MediaType,
         region: String,
         language: String,
@@ -199,7 +256,7 @@ class TmdbRepository {
         provider: MatchedProvider,
         limit: Int
     ): List<TmdbRecommendation> = coroutineScope {
-        val url = "$baseUrl/discover/${mediaType.apiPath}"
+        val url = "${endpoint.baseUrl}/discover/${mediaType.apiPath}"
             .toHttpUrl()
             .newBuilder()
             .addQueryParameter("language", language)
@@ -212,16 +269,17 @@ class TmdbRepository {
             .addQueryParameter("include_adult", "false")
             .addQueryParameter("page", "1")
             .apply {
-                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
-                    addQueryParameter("api_key", apiKey)
+                if (endpoint.mode == TmdbConnectionMode.DIRECT &&
+                    endpoint.directApiKeyOnly.isNotBlank() &&
+                    !isBearerToken(endpoint.directApiKeyOnly)
+                ) {
+                    addQueryParameter("api_key", endpoint.directApiKeyOnly)
                 }
             }
             .build()
 
-        val parsed = runCatching {
-            val body = executeGet(url.toString(), apiKey)
-            json.decodeFromString<TmdbDiscoverResponse>(body)
-        }.getOrNull() ?: return@coroutineScope emptyList()
+        val body = executeGet(url.toString(), endpoint)
+        val parsed = json.decodeFromString<TmdbDiscoverResponse>(body)
 
         parsed.results.take(limit).map { dto ->
             async {
@@ -230,7 +288,7 @@ class TmdbRepository {
 
                 // Si TMDB no tiene sinopsis en es-MX, consultar respaldo en español general (es-ES)
                 if (localizedOverview.isBlank() && language != "es-ES") {
-                    val fallback = fetchSpanishFallbackDetails(baseUrl, apiKey, mediaType, dto.id)
+                    val fallback = fetchSpanishFallbackDetails(endpoint, mediaType, dto.id)
                     if (fallback != null) {
                         if (localizedTitle.isBlank()) {
                             localizedTitle = (fallback.title ?: fallback.name).orEmpty().trim()
@@ -277,6 +335,7 @@ class TmdbRepository {
      * `flatrate` (0 % PPV) de las aplicaciones realmente instaladas en el televisor.
      */
     suspend fun searchUniversal(
+        mode: TmdbConnectionMode = TmdbConnectionMode.DIRECT,
         apiKey: String,
         proxyUrl: String = "",
         region: String,
@@ -287,12 +346,14 @@ class TmdbRepository {
         val cleanQuery = query.trim()
         if (cleanQuery.length < 2) return@withContext TmdbSearchResult()
 
-        val cleanKey = apiKey.trim()
-        val baseUrl = resolveBaseUrl(proxyUrl)
-        if (cleanKey.isEmpty() && proxyUrl.isBlank()) {
-            return@withContext TmdbSearchResult(
-                errorMessage = "Configura un proxy o clave TMDB en Ajustes para buscar en catálogo."
+        val endpoint = when (val resolved = resolveEndpoint(mode, apiKey, proxyUrl)) {
+            is EndpointResolution.NotConfigured -> return@withContext TmdbSearchResult(
+                errorMessage = "Configura una clave TMDB propia o un proxy en Ajustes para buscar en catálogo."
             )
+            is EndpointResolution.Invalid -> return@withContext TmdbSearchResult(
+                errorMessage = resolved.errorMessage
+            )
+            is EndpointResolution.Ready -> resolved
         }
 
         val effectiveLang = language.ifBlank { "es-MX" }
@@ -314,7 +375,7 @@ class TmdbRepository {
             }
 
         return@withContext runCatching {
-            val url = "$baseUrl/search/multi"
+            val url = "${endpoint.baseUrl}/search/multi"
                 .toHttpUrl()
                 .newBuilder()
                 .addQueryParameter("query", cleanQuery)
@@ -322,13 +383,16 @@ class TmdbRepository {
                 .addQueryParameter("include_adult", "false")
                 .addQueryParameter("page", "1")
                 .apply {
-                    if (cleanKey.isNotBlank() && !isBearerToken(cleanKey)) {
-                        addQueryParameter("api_key", cleanKey)
+                    if (endpoint.mode == TmdbConnectionMode.DIRECT &&
+                        endpoint.directApiKeyOnly.isNotBlank() &&
+                        !isBearerToken(endpoint.directApiKeyOnly)
+                    ) {
+                        addQueryParameter("api_key", endpoint.directApiKeyOnly)
                     }
                 }
                 .build()
 
-            val body = executeGet(url.toString(), cleanKey)
+            val body = executeGet(url.toString(), endpoint)
             val parsed = json.decodeFromString<TmdbDiscoverResponse>(body)
             val candidates = parsed.results
                 .filter { it.mediaType == "movie" || it.mediaType == "tv" }
@@ -339,8 +403,7 @@ class TmdbRepository {
                     async {
                         val type = if (dto.mediaType == "tv") MediaType.TV else MediaType.MOVIE
                         val flatrateIds = fetchFlatrateProviderIds(
-                            baseUrl = baseUrl,
-                            apiKey = cleanKey,
+                            endpoint = endpoint,
                             mediaType = type,
                             id = dto.id,
                             region = region
@@ -352,7 +415,7 @@ class TmdbRepository {
                         var title = (dto.title ?: dto.name).orEmpty().trim()
                         var overview = dto.overview.orEmpty().trim()
                         if (overview.isBlank() && effectiveLang != "es-ES") {
-                            val fallback = fetchSpanishFallbackDetails(baseUrl, cleanKey, type, dto.id)
+                            val fallback = fetchSpanishFallbackDetails(endpoint, type, dto.id)
                             if (fallback != null) {
                                 if (title.isBlank()) title = (fallback.title ?: fallback.name).orEmpty().trim()
                                 if (!fallback.overview.isNullOrBlank()) overview = fallback.overview.trim()
@@ -380,31 +443,31 @@ class TmdbRepository {
                 )
             }
         }.getOrElse { error ->
-            TmdbSearchResult(
-                errorMessage = "Error al buscar en catálogo: ${error.message ?: "sin conexión"}"
-            )
+            TmdbSearchResult(errorMessage = formatTransportError(endpoint.mode, error))
         }
     }
 
     private fun fetchFlatrateProviderIds(
-        baseUrl: String,
-        apiKey: String,
+        endpoint: EndpointResolution.Ready,
         mediaType: MediaType,
         id: Int,
         region: String
     ): List<Int> {
-        val url = "$baseUrl/${mediaType.apiPath}/$id/watch/providers"
+        val url = "${endpoint.baseUrl}/${mediaType.apiPath}/$id/watch/providers"
             .toHttpUrl()
             .newBuilder()
             .apply {
-                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
-                    addQueryParameter("api_key", apiKey)
+                if (endpoint.mode == TmdbConnectionMode.DIRECT &&
+                    endpoint.directApiKeyOnly.isNotBlank() &&
+                    !isBearerToken(endpoint.directApiKeyOnly)
+                ) {
+                    addQueryParameter("api_key", endpoint.directApiKeyOnly)
                 }
             }
             .build()
 
         return runCatching {
-            val body = executeGet(url.toString(), apiKey)
+            val body = executeGet(url.toString(), endpoint)
             val parsed = json.decodeFromString<TmdbWatchProvidersResponse>(body)
             val country = parsed.results[region.uppercase()] ?: return emptyList()
             // Exclusivamente flatrate (suscripción incluida): 0 % alquiler/compra (PPV)
@@ -413,12 +476,11 @@ class TmdbRepository {
     }
 
     private fun lookupSpanishTitle(
-        baseUrl: String,
-        apiKey: String,
+        endpoint: EndpointResolution.Ready,
         language: String,
         rawTitle: String
     ): String? {
-        val url = "$baseUrl/search/multi"
+        val url = "${endpoint.baseUrl}/search/multi"
             .toHttpUrl()
             .newBuilder()
             .addQueryParameter("query", rawTitle)
@@ -426,14 +488,17 @@ class TmdbRepository {
             .addQueryParameter("include_adult", "false")
             .addQueryParameter("page", "1")
             .apply {
-                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
-                    addQueryParameter("api_key", apiKey)
+                if (endpoint.mode == TmdbConnectionMode.DIRECT &&
+                    endpoint.directApiKeyOnly.isNotBlank() &&
+                    !isBearerToken(endpoint.directApiKeyOnly)
+                ) {
+                    addQueryParameter("api_key", endpoint.directApiKeyOnly)
                 }
             }
             .build()
 
         return runCatching {
-            val body = executeGet(url.toString(), apiKey)
+            val body = executeGet(url.toString(), endpoint)
             val parsed = json.decodeFromString<TmdbDiscoverResponse>(body)
             val first = parsed.results.firstOrNull() ?: return null
             (first.title ?: first.name)?.trim()?.takeIf { it.isNotBlank() }
@@ -441,34 +506,39 @@ class TmdbRepository {
     }
 
     private fun fetchSpanishFallbackDetails(
-        baseUrl: String,
-        apiKey: String,
+        endpoint: EndpointResolution.Ready,
         mediaType: MediaType,
         id: Int
     ): TmdbMediaDto? {
-        val url = "$baseUrl/${mediaType.apiPath}/$id"
+        val url = "${endpoint.baseUrl}/${mediaType.apiPath}/$id"
             .toHttpUrl()
             .newBuilder()
             .addQueryParameter("language", "es-ES")
             .apply {
-                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
-                    addQueryParameter("api_key", apiKey)
+                if (endpoint.mode == TmdbConnectionMode.DIRECT &&
+                    endpoint.directApiKeyOnly.isNotBlank() &&
+                    !isBearerToken(endpoint.directApiKeyOnly)
+                ) {
+                    addQueryParameter("api_key", endpoint.directApiKeyOnly)
                 }
             }
             .build()
 
         return runCatching {
-            val body = executeGet(url.toString(), apiKey)
+            val body = executeGet(url.toString(), endpoint)
             json.decodeFromString<TmdbMediaDto>(body)
         }.getOrNull()
     }
 
-    private fun executeGet(url: String, apiKey: String): String {
+    private fun executeGet(url: String, endpoint: EndpointResolution.Ready): String {
         val reqBuilder = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-        if (apiKey.isNotBlank() && isBearerToken(apiKey)) {
-            reqBuilder.header("Authorization", "Bearer $apiKey")
+        if (endpoint.mode == TmdbConnectionMode.DIRECT &&
+            endpoint.directApiKeyOnly.isNotBlank() &&
+            isBearerToken(endpoint.directApiKeyOnly)
+        ) {
+            reqBuilder.header("Authorization", "Bearer ${endpoint.directApiKeyOnly}")
         }
         client.newCall(reqBuilder.build()).execute().use { response ->
             if (!response.isSuccessful) {
@@ -478,14 +548,14 @@ class TmdbRepository {
         }
     }
 
-    private fun resolveBaseUrl(proxyUrl: String): String {
-        val clean = proxyUrl.trim().trimEnd('/')
-        if (clean.isBlank()) return DEFAULT_TMDB_BASE
-        val valid = clean.startsWith("https://", ignoreCase = true) ||
-            clean.startsWith("http://192.168.", ignoreCase = true) ||
-            clean.startsWith("http://10.", ignoreCase = true) ||
-            clean.startsWith("http://127.0.0.1", ignoreCase = true)
-        return if (valid) clean else DEFAULT_TMDB_BASE
+    private fun formatTransportError(mode: TmdbConnectionMode, error: Throwable): String {
+        val detail = error.message?.take(80)?.ifBlank { "error de red" } ?: "error de red"
+        return when (mode) {
+            TmdbConnectionMode.PROXY ->
+                "No se pudo conectar con tu proxy TMDB ($detail). Revisa la URL en Ajustes."
+            TmdbConnectionMode.DIRECT ->
+                "No se pudo consultar TMDB ($detail). Verifica tu conexión o tu clave en Ajustes."
+        }
     }
 
     private fun isBearerToken(apiKey: String): Boolean {

@@ -21,6 +21,7 @@ import com.minimaltv.launcher.data.model.OverlayCorner
 import com.minimaltv.launcher.data.model.OverlayShortcut
 import com.minimaltv.launcher.data.model.RemapAction
 import com.minimaltv.launcher.data.model.RemappableButton
+import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.data.model.TvInputItem
 import com.minimaltv.launcher.data.prefs.LauncherPreferencesRepository
@@ -28,6 +29,8 @@ import com.minimaltv.launcher.data.system.SleepTimerManager
 import com.minimaltv.launcher.data.system.SleepTimerState
 import com.minimaltv.launcher.data.system.SystemStatsProvider
 import com.minimaltv.launcher.data.system.SystemStatsSnapshot
+import com.minimaltv.launcher.data.tmdb.ProxyValidationResult
+import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
 import com.minimaltv.launcher.data.tmdb.TmdbRepository
 import com.minimaltv.launcher.data.tvprovider.TvProviderRepository
 import com.minimaltv.launcher.overlay.NightModeOverlayService
@@ -220,6 +223,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val rawWatchNext = tvProviderRepo.loadWatchNext(apps)
                 val localizedWatchNext = if (prefs.hasTmdbSource) {
                     tmdbRepo.localizeWatchNextTitles(
+                        mode = prefs.tmdbMode,
                         apiKey = prefs.tmdbApiKey,
                         proxyUrl = prefs.tmdbProxyUrl,
                         language = prefs.language,
@@ -241,9 +245,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
 
             // 2. Cargar recomendaciones por cada app instalada (solo suscripción / flatrate, cero PPV)
-            if (prefs.showTmdbRows && prefs.hasTmdbSource) {
+            if (prefs.showTmdbRows && (prefs.hasTmdbSource || prefs.tmdbMode == TmdbConnectionMode.PROXY)) {
                 _uiState.update { it.copy(tmdbLoading = true, tmdbError = null) }
                 val feed = tmdbRepo.loadRecommendationsByApp(
+                    mode = prefs.tmdbMode,
                     apiKey = prefs.tmdbApiKey,
                     proxyUrl = prefs.tmdbProxyUrl,
                     region = prefs.region,
@@ -312,14 +317,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun updateSearchQuery(query: String) {
         val trimmed = query.trim()
-        val matchingApps = if (trimmed.isBlank()) {
-            emptyList()
-        } else {
-            _uiState.value.visibleApps.filter {
-                it.label.contains(trimmed, ignoreCase = true) ||
-                    it.packageName.contains(trimmed, ignoreCase = true)
-            }
-        }
+        val matchingApps = TmdbEndpointValidator.filterLocalApps(_uiState.value.visibleApps, trimmed)
         _uiState.update {
             it.copy(
                 searchQuery = query,
@@ -373,6 +371,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val prefs = _uiState.value.prefs
         _uiState.update { it.copy(searchLoading = true, searchError = null) }
         val result = tmdbRepo.searchUniversal(
+            mode = prefs.tmdbMode,
             apiKey = prefs.tmdbApiKey,
             proxyUrl = prefs.tmdbProxyUrl,
             region = prefs.region,
@@ -491,13 +490,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsRepo.updateTmdbProxyUrl(proxyUrl) }
     }
 
-    fun saveTmdbSource(proxyUrl: String, newApiKey: String) {
+    fun saveTmdbSource(mode: TmdbConnectionMode, proxyUrl: String, newApiKey: String) {
         viewModelScope.launch {
-            prefsRepo.updateTmdbProxyUrl(proxyUrl)
-            if (newApiKey.isNotBlank()) {
-                prefsRepo.updateTmdbApiKey(newApiKey)
+            when (mode) {
+                TmdbConnectionMode.PROXY -> {
+                    val validated = TmdbEndpointValidator.validateProxyUrl(proxyUrl)
+                    if (validated is ProxyValidationResult.Valid) {
+                        prefsRepo.updateTmdbProxyUrl(validated.normalizedUrl)
+                        prefsRepo.updateTmdbMode(TmdbConnectionMode.PROXY)
+                        dismissTmdbConfigDialog()
+                    }
+                }
+                TmdbConnectionMode.DIRECT -> {
+                    if (newApiKey.isNotBlank()) {
+                        prefsRepo.updateTmdbApiKey(newApiKey)
+                    }
+                    prefsRepo.updateTmdbMode(TmdbConnectionMode.DIRECT)
+                    dismissTmdbConfigDialog()
+                }
             }
-            dismissTmdbConfigDialog()
         }
     }
 

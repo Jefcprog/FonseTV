@@ -235,6 +235,7 @@ private fun MinimalTvRoot(
 
     if (state.showTmdbConfigDialog) {
         TmdbConfigDialog(
+            currentMode = state.prefs.tmdbMode,
             currentProxyUrl = state.prefs.tmdbProxyUrl,
             hasCustomKey = state.prefs.hasCustomTmdbKey,
             hasAnySource = state.prefs.hasTmdbSource,

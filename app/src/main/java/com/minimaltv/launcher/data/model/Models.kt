@@ -153,7 +153,13 @@ enum class RemapAction(val labelEs: String) {
     }
 }
 
+enum class TmdbConnectionMode(val labelEs: String) {
+    DIRECT("Directo (TMDB)"),
+    PROXY("Proxy propio")
+}
+
 data class LauncherPrefs(
+    val tmdbMode: TmdbConnectionMode = TmdbConnectionMode.DIRECT,
     val tmdbApiKey: String = "",
     val tmdbProxyUrl: String = "",
     val hasCustomTmdbKey: Boolean = false,
@@ -172,7 +178,10 @@ data class LauncherPrefs(
     val overlayShortcut: OverlayShortcut = OverlayShortcut.INFO_OR_HOLD_MUTE
 ) {
     val hasTmdbSource: Boolean
-        get() = tmdbProxyUrl.isNotBlank() || tmdbApiKey.isNotBlank()
+        get() = when (tmdbMode) {
+            TmdbConnectionMode.PROXY -> tmdbProxyUrl.isNotBlank()
+            TmdbConnectionMode.DIRECT -> tmdbApiKey.isNotBlank()
+        }
 
     companion object {
         fun defaultButtonRemaps(): Map<RemappableButton, RemapAction> = mapOf(
