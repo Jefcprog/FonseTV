@@ -10,8 +10,11 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.minimaltv.launcher.BuildConfig
 import com.minimaltv.launcher.data.model.LauncherPrefs
+import com.minimaltv.launcher.data.model.NightModeLevel
 import com.minimaltv.launcher.data.model.OverlayCorner
 import com.minimaltv.launcher.data.model.OverlayShortcut
+import com.minimaltv.launcher.data.model.RemapAction
+import com.minimaltv.launcher.data.model.RemappableButton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -32,6 +35,8 @@ class LauncherPreferencesRepository(private val context: Context) {
         val SHOW_NATIVE_ROWS = booleanPreferencesKey("show_native_rows")
         val SHOW_TMDB_ROWS = booleanPreferencesKey("show_tmdb_rows")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val NIGHT_MODE_LEVEL = stringPreferencesKey("night_mode_level")
+        val BUTTON_REMAPS = stringPreferencesKey("button_remaps_csv")
         val OVERLAY_ENABLED = booleanPreferencesKey("overlay_enabled")
         val OVERLAY_CORNER = stringPreferencesKey("overlay_corner")
         val OVERLAY_SHORTCUT = stringPreferencesKey("overlay_shortcut")
@@ -55,6 +60,12 @@ class LauncherPreferencesRepository(private val context: Context) {
             OverlayShortcut.valueOf(prefs[Keys.OVERLAY_SHORTCUT] ?: OverlayShortcut.INFO_OR_HOLD_MUTE.name)
         }.getOrDefault(OverlayShortcut.INFO_OR_HOLD_MUTE)
 
+        val nightMode = runCatching {
+            NightModeLevel.valueOf(prefs[Keys.NIGHT_MODE_LEVEL] ?: NightModeLevel.OFF.name)
+        }.getOrDefault(NightModeLevel.OFF)
+
+        val remaps = parseButtonRemaps(prefs[Keys.BUTTON_REMAPS])
+
         LauncherPrefs(
             tmdbApiKey = effectiveKey,
             tmdbProxyUrl = effectiveProxy,
@@ -67,6 +78,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             showNativeRows = prefs[Keys.SHOW_NATIVE_ROWS] ?: true,
             showTmdbRows = prefs[Keys.SHOW_TMDB_ROWS] ?: true,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+            nightModeLevel = nightMode,
+            buttonRemaps = remaps,
             overlayEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
             overlayCorner = corner,
             overlayShortcut = shortcut
@@ -106,6 +119,34 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setReducedMotion(enabled: Boolean) {
         context.launcherDataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
+    }
+
+    suspend fun setNightModeLevel(level: NightModeLevel) {
+        context.launcherDataStore.edit { it[Keys.NIGHT_MODE_LEVEL] = level.name }
+    }
+
+    suspend fun setButtonRemap(button: RemappableButton, action: RemapAction) {
+        context.launcherDataStore.edit { prefs ->
+            val current = parseButtonRemaps(prefs[Keys.BUTTON_REMAPS]).toMutableMap()
+            current[button] = action
+            prefs[Keys.BUTTON_REMAPS] = current.entries.joinToString(",") { "${it.key.name}=${it.value.name}" }
+        }
+    }
+
+    private fun parseButtonRemaps(raw: String?): Map<RemappableButton, RemapAction> {
+        val base = LauncherPrefs.defaultButtonRemaps().toMutableMap()
+        if (raw.isNullOrBlank()) return base
+        raw.split(",").forEach { entry ->
+            val parts = entry.split("=")
+            if (parts.size == 2) {
+                val btn = runCatching { RemappableButton.valueOf(parts[0].trim()) }.getOrNull()
+                val act = runCatching { RemapAction.valueOf(parts[1].trim()) }.getOrNull()
+                if (btn != null && act != null) {
+                    base[btn] = act
+                }
+            }
+        }
+        return base
     }
 
     suspend fun setOverlayEnabled(enabled: Boolean) {

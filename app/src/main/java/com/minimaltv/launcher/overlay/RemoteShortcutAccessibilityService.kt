@@ -10,11 +10,18 @@ import android.media.AudioManager
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.minimaltv.launcher.MainActivity
+import com.minimaltv.launcher.data.apps.StreamingAppCatalog
 import com.minimaltv.launcher.data.media.SpotifyBackgroundGuard
 import com.minimaltv.launcher.data.model.LauncherPrefs
-import com.minimaltv.launcher.data.model.OverlayShortcut
+import com.minimaltv.launcher.data.model.RemapAction
+import com.minimaltv.launcher.data.model.RemappableButton
 import com.minimaltv.launcher.data.prefs.LauncherPreferencesRepository
+import com.minimaltv.launcher.data.system.SleepTimerManager
+import com.minimaltv.launcher.ui.LauncherTab
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +56,7 @@ class RemoteShortcutAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        activeInstance = WeakReference(this)
         prefsRepo = LauncherPreferencesRepository(applicationContext)
         if (!tKeyReceiverRegistered) {
             runCatching {
@@ -117,7 +125,68 @@ class RemoteShortcutAccessibilityService : AccessibilityService() {
             return true
         }
 
+        // Botones remapeables configurados por el usuario (Rojo, Verde, Amarillo, Azul, INFO)
+        val remappedBtn = RemappableButton.fromKeyCode(code)
+        if (remappedBtn != null) {
+            val mappedAction = currentPrefs.buttonRemaps[remappedBtn] ?: RemapAction.NONE
+            if (mappedAction != RemapAction.NONE) {
+                if (action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    executeRemappedAction(mappedAction)
+                }
+                return true
+            }
+        }
+
         return false
+    }
+
+    private fun executeRemappedAction(action: RemapAction) {
+        val ctx = applicationContext
+        when (action) {
+            RemapAction.NONE -> Unit
+            RemapAction.TOGGLE_NIGHT_MODE -> {
+                if (!Settings.canDrawOverlays(ctx)) {
+                    Toast.makeText(ctx, "Activa permiso de superposición en Fonse TV", Toast.LENGTH_SHORT).show()
+                    return
+                }
+                val next = currentPrefs.nightModeLevel.next()
+                NightModeOverlayService.apply(ctx, next)
+                scope.launch(Dispatchers.IO) {
+                    runCatching { prefsRepo.setNightModeLevel(next) }
+                }
+                Toast.makeText(ctx, "Modo Noche: ${next.labelEs}", Toast.LENGTH_SHORT).show()
+            }
+            RemapAction.CYCLE_SLEEP_TIMER -> {
+                val mins = SleepTimerManager.cyclePreset(ctx)
+                val msg = if (mins > 0) "Apagado automático: $mins min" else "Temporizador desactivado"
+                Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            }
+            RemapAction.OPEN_SEARCH -> {
+                val intent = Intent(ctx, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(MainActivity.EXTRA_OPEN_TAB, LauncherTab.SEARCH.name)
+                }
+                runCatching { ctx.startActivity(intent) }
+            }
+            RemapAction.OPEN_HOME -> {
+                val intent = Intent(ctx, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(MainActivity.EXTRA_OPEN_TAB, LauncherTab.HOME.name)
+                }
+                runCatching { ctx.startActivity(intent) }
+            }
+            RemapAction.OPEN_BROWSER -> {
+                StreamingAppCatalog.launchApp(ctx, "com.phlox.tvwebbrowser")
+            }
+            RemapAction.OPEN_SPOTIFY -> {
+                StreamingAppCatalog.launchApp(ctx, SpotifyBackgroundGuard.SPOTIFY_PACKAGE)
+            }
+            RemapAction.OPEN_YOUTUBE -> {
+                if (!StreamingAppCatalog.launchApp(ctx, "com.liskovsoft.smarttubetv.beta")) {
+                    StreamingAppCatalog.launchApp(ctx, "com.google.android.youtube.tv")
+                }
+            }
+        }
     }
 
     private fun toggleOverlayNow() {
@@ -137,6 +206,9 @@ class RemoteShortcutAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (activeInstance?.get() === this) {
+            activeInstance = null
+        }
         if (tKeyReceiverRegistered) {
             runCatching { applicationContext.unregisterReceiver(dynamicTKeyReceiver) }
             tKeyReceiverRegistered = false
@@ -146,6 +218,16 @@ class RemoteShortcutAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        @Volatile
+        private var activeInstance: WeakReference<RemoteShortcutAccessibilityService>? = null
+
+        fun requestSleepNow(): Boolean {
+            val svc = activeInstance?.get() ?: return false
+            return runCatching {
+                svc.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            }.getOrDefault(false)
+        }
+
         fun isEnabled(context: Context): Boolean {
             val expected = ComponentName(context, RemoteShortcutAccessibilityService::class.java)
                 .flattenToString()

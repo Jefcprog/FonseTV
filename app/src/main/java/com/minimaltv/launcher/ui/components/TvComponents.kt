@@ -107,6 +107,8 @@ fun TvFocusRow(
 @Composable
 fun TopNavBar(
     activeTab: LauncherTab,
+    sleepTimerMinutesLeft: Int = 0,
+    nightModeActive: Boolean = false,
     onSelectTab: (LauncherTab) -> Unit,
     onOpenSystemSettings: () -> Unit
 ) {
@@ -200,11 +202,43 @@ fun TopNavBar(
             )
         }
 
-        // Acceso directo a Ajustes del televisor (imagen AiPQ / 144Hz / sonido) + reloj
+        // Acceso directo a Ajustes del televisor (imagen AiPQ / 144Hz / sonido) + estado + reloj
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (nightModeActive) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MinimalColors.SurfaceElevated)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "Noche",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = MinimalColors.Accent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            }
+            if (sleepTimerMinutesLeft > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MinimalColors.Accent.copy(alpha = 0.25f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "Apagar ${sleepTimerMinutesLeft}m",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            }
             NavPill(
                 label = "Ajustes TV",
                 icon = Icons.Rounded.Settings,

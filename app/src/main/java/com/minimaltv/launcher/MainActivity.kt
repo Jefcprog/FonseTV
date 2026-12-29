@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingTabIntent(intent)
 
         val voiceAvailable = isVoiceSearchAvailable()
         setContent {
@@ -93,11 +94,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingTabIntent(intent)
+    }
+
+    private fun handleIncomingTabIntent(intent: Intent?) {
+        val tabName = intent?.getStringExtra(EXTRA_OPEN_TAB) ?: return
+        val tab = runCatching { LauncherTab.valueOf(tabName) }.getOrNull() ?: return
+        viewModel.selectTab(tab)
+    }
+
     override fun onResume() {
         super.onResume()
         // Al volver al launcher desde una app de streaming, actualiza "Seguir viendo", stats y apps
         viewModel.refreshSystemStats()
         viewModel.refreshAll(forceTmdb = false)
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
     }
 }
 
@@ -129,6 +146,8 @@ private fun MinimalTvRoot(
     ) {
         TopNavBar(
             activeTab = state.activeTab,
+            sleepTimerMinutesLeft = if (state.sleepTimer.active) state.sleepTimer.remainingMinutesRounded else 0,
+            nightModeActive = state.prefs.nightModeLevel != com.minimaltv.launcher.data.model.NightModeLevel.OFF,
             onSelectTab = viewModel::selectTab,
             onOpenSystemSettings = viewModel::openSystemSettings
         )
@@ -199,6 +218,9 @@ private fun MinimalTvRoot(
                         onToggleNativeRows = viewModel::setShowNativeRows,
                         onToggleTmdbRows = viewModel::setShowTmdbRows,
                         onToggleReducedMotion = viewModel::setReducedMotion,
+                        onSelectNightMode = viewModel::setNightModeLevel,
+                        onSelectSleepTimer = viewModel::setSleepTimerMinutes,
+                        onCycleButtonRemap = viewModel::cycleButtonRemap,
                         onRefreshNow = { viewModel.refreshAll(forceTmdb = true) },
                         onToggleOverlay = viewModel::toggleOverlay,
                         onSelectOverlayCorner = viewModel::selectOverlayCorner,

@@ -111,6 +111,48 @@ enum class OverlayShortcut(val labelEs: String, val hintEs: String) {
     )
 }
 
+enum class NightModeLevel(val labelEs: String, val overlayAlpha: Int) {
+    OFF("Desactivado", 0),
+    SOFT("Suave", 48),
+    MEDIUM("Medio", 92),
+    STRONG("Intenso", 136);
+
+    fun next(): NightModeLevel = when (this) {
+        OFF -> SOFT
+        SOFT -> MEDIUM
+        MEDIUM -> STRONG
+        STRONG -> OFF
+    }
+}
+
+enum class RemappableButton(val keyCode: Int, val labelEs: String) {
+    RED(android.view.KeyEvent.KEYCODE_PROG_RED, "Botón Rojo"),
+    GREEN(android.view.KeyEvent.KEYCODE_PROG_GREEN, "Botón Verde"),
+    YELLOW(android.view.KeyEvent.KEYCODE_PROG_YELLOW, "Botón Amarillo"),
+    BLUE(android.view.KeyEvent.KEYCODE_PROG_BLUE, "Botón Azul"),
+    INFO(android.view.KeyEvent.KEYCODE_INFO, "Botón INFO");
+
+    companion object {
+        fun fromKeyCode(keyCode: Int): RemappableButton? = entries.firstOrNull { it.keyCode == keyCode }
+    }
+}
+
+enum class RemapAction(val labelEs: String) {
+    NONE("Sin asignar"),
+    TOGGLE_NIGHT_MODE("Modo Noche"),
+    CYCLE_SLEEP_TIMER("Temporizador"),
+    OPEN_SEARCH("Búsqueda universal"),
+    OPEN_BROWSER("Navegador (TV Bro)"),
+    OPEN_SPOTIFY("Spotify"),
+    OPEN_YOUTUBE("YouTube"),
+    OPEN_HOME("Inicio (Fonse TV)");
+
+    fun next(): RemapAction {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+}
+
 data class LauncherPrefs(
     val tmdbApiKey: String = "",
     val tmdbProxyUrl: String = "",
@@ -123,10 +165,22 @@ data class LauncherPrefs(
     val showNativeRows: Boolean = true,
     val showTmdbRows: Boolean = true,
     val reducedMotion: Boolean = false,
+    val nightModeLevel: NightModeLevel = NightModeLevel.OFF,
+    val buttonRemaps: Map<RemappableButton, RemapAction> = defaultButtonRemaps(),
     val overlayEnabled: Boolean = false,
     val overlayCorner: OverlayCorner = OverlayCorner.TOP_END,
     val overlayShortcut: OverlayShortcut = OverlayShortcut.INFO_OR_HOLD_MUTE
 ) {
     val hasTmdbSource: Boolean
         get() = tmdbProxyUrl.isNotBlank() || tmdbApiKey.isNotBlank()
+
+    companion object {
+        fun defaultButtonRemaps(): Map<RemappableButton, RemapAction> = mapOf(
+            RemappableButton.RED to RemapAction.TOGGLE_NIGHT_MODE,
+            RemappableButton.YELLOW to RemapAction.CYCLE_SLEEP_TIMER,
+            RemappableButton.BLUE to RemapAction.OPEN_SEARCH,
+            RemappableButton.GREEN to RemapAction.NONE,
+            RemappableButton.INFO to RemapAction.NONE
+        )
+    }
 }

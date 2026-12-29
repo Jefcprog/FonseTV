@@ -105,6 +105,16 @@
                 android:value="Control flotante interactivo de música con botón T" />
         </service>
 
+        <!-- Filtro nocturno cálido (Modo Noche) ultraligero sobre cualquier aplicación -->
+        <service
+            android:name=".overlay.NightModeOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Filtro cálido de Modo Noche sobre pantalla de televisor" />
+        </service>
+
         <!-- Receptor del botón "T en un círculo" de TCL y arranque del monitor de red -->
         <receiver
             android:name=".overlay.TclTKeyReceiver"
