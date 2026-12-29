@@ -17,7 +17,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,11 +37,13 @@ import com.minimaltv.launcher.data.model.NativeRecommendation
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.ui.LauncherUiState
 import com.minimaltv.launcher.ui.components.AppTileCard
+import com.minimaltv.launcher.ui.components.HeroBackdropBanner
+import com.minimaltv.launcher.ui.components.HeroSpotlight
 import com.minimaltv.launcher.ui.components.NativeMediaCard
-import com.minimaltv.launcher.ui.components.NowPlayingBar
 import com.minimaltv.launcher.ui.components.SectionHeader
 import com.minimaltv.launcher.ui.components.TmdbPosterCard
 import com.minimaltv.launcher.ui.theme.MinimalColors
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -64,11 +69,32 @@ fun HomeScreen(
         }
     }
 
+    val defaultSpotlight = remember(state.watchNext, state.perAppRecommendations) {
+        val firstWn = state.watchNext.firstOrNull()
+        val firstTmdb = state.perAppRecommendations.firstOrNull()?.let { row ->
+            row.items.firstOrNull()?.let { item -> row.appName to item }
+        }
+        when {
+            firstTmdb != null -> firstTmdb.second.toHeroSpotlight(firstTmdb.first)
+            firstWn != null -> firstWn.toHeroSpotlight()
+            else -> null
+        }
+    }
+    var focusedSpotlight by remember { mutableStateOf<HeroSpotlight?>(null) }
+    val activeSpotlight = focusedSpotlight ?: defaultSpotlight
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        // 0. Hero cinematográfico con backdrop RGB_565 (~450 KB) actualizado por la tarjeta enfocada
+        if (activeSpotlight != null) {
+            item(key = "hero_backdrop") {
+                HeroBackdropBanner(spotlight = activeSpotlight)
+            }
+        }
+
         // 1. Fila principal: Mis aplicaciones (foco inmediato al encender la TV)
         item(key = "apps_row") {
             Column {
@@ -196,7 +222,8 @@ fun HomeScreen(
                         ) { item ->
                             NativeMediaCard(
                                 item = item,
-                                onClick = { onOpenNativeItem(item) }
+                                onClick = { onOpenNativeItem(item) },
+                                onFocused = { focusedSpotlight = item.toHeroSpotlight() }
                             )
                         }
                     }
@@ -225,7 +252,8 @@ fun HomeScreen(
                         ) { item ->
                             TmdbPosterCard(
                                 item = item,
-                                onClick = { onOpenTmdbItem(item) }
+                                onClick = { onOpenTmdbItem(item) },
+                                onFocused = { focusedSpotlight = item.toHeroSpotlight(row.appName) }
                             )
                         }
                     }
@@ -298,4 +326,31 @@ private fun HintCard(
             )
         }
     }
+}
+
+private fun NativeRecommendation.toHeroSpotlight(): HeroSpotlight {
+    return HeroSpotlight(
+        idKey = "wn_${packageName}_$id",
+        title = title,
+        subtitle = subtitle ?: "Continuar viendo",
+        overview = "Retoma exactamente donde lo dejaste en $appName.",
+        badge = "Seguir viendo · $appName",
+        imageUrl = posterUrl
+    )
+}
+
+private fun TmdbRecommendation.toHeroSpotlight(appName: String): HeroSpotlight {
+    val rating = if (voteAverage > 0.0) " · ★ ${String.format(Locale.US, "%.1f", voteAverage)}" else ""
+    val meta = listOfNotNull(
+        releaseYear.takeIf { it.isNotBlank() },
+        mediaType.labelEs
+    ).joinToString(" · ") + rating
+    return HeroSpotlight(
+        idKey = "tmdb_${mediaType.name}_$id",
+        title = title,
+        subtitle = meta,
+        overview = overview,
+        badge = appName,
+        imageUrl = backdropUrl ?: posterUrl
+    )
 }

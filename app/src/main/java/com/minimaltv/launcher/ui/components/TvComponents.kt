@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -525,13 +526,15 @@ fun AppTileCard(
 fun NativeMediaCard(
     item: NativeRecommendation,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFocused: () -> Unit = {}
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier
             .width(250.dp)
-            .height(152.dp),
+            .height(152.dp)
+            .onFocusChanged { if (it.isFocused) onFocused() },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = MinimalColors.Surface,
@@ -651,13 +654,15 @@ fun TmdbPosterCard(
     item: TmdbRecommendation,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    showProviderBadge: Boolean = false
+    showProviderBadge: Boolean = false,
+    onFocused: () -> Unit = {}
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier
             .width(168.dp)
-            .height(256.dp),
+            .height(256.dp)
+            .onFocusChanged { if (it.isFocused) onFocused() },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = MinimalColors.Surface,
