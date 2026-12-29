@@ -1,10 +1,11 @@
 ﻿<#
 .SYNOPSIS
-    Instala MinimalTV en un TCL 55C6K (Google TV / Android 12), concede permisos de canales nativos,
-    configura TMDB opcionalmente y desactiva de forma segura y reversible el launcher de Google TV y PPV.
+    Instala Fonse TV en un TCL 55C6K (Google TV / Android 12) o TCL Android TV 9+,
+    concede permisos de canales nativos, superposición y accesibilidad, y desactiva de forma
+    segura y reversible el launcher de Google TV y PPV.
 
 .EXAMPLE
-    .\instalar_y_limpiar_tcl55c6k.ps1 -TvIp 192.168.1.50 -TmdbApiKey "TU_CLAVE" -Region CO -Language es-MX -Debloat
+    .\instalar_y_limpiar_tcl55c6k.ps1 -TvIp 192.168.100.2 -Region EC -Language es-MX -Debloat
 #>
 param(
     [Parameter(Mandatory = $true)]
@@ -12,7 +13,8 @@ param(
 
     [string]$ApkPath = "",
     [string]$TmdbApiKey = "",
-    [string]$Region = "CO",
+    [string]$TmdbProxyUrl = "",
+    [string]$Region = "EC",
     [string]$Language = "es-MX",
     [switch]$Debloat
 )
@@ -59,7 +61,7 @@ Write-Host "`n[2/5] Guardando respaldo de paquetes actuales en $backupFile..." -
 & $adb -s $target shell pm list packages -e | Out-File -FilePath $backupFile -Encoding utf8
 
 # Instalación del launcher propio
-Write-Host "`n[3/5] Instalando MinimalTV ($ApkPath)..." -ForegroundColor Yellow
+Write-Host "`n[3/5] Instalando Fonse TV ($ApkPath)..." -ForegroundColor Yellow
 & $adb -s $target install -r "$ApkPath"
 if ($LASTEXITCODE -ne 0) { throw "Falló la instalación del APK." }
 
@@ -93,16 +95,19 @@ foreach ($up in $userPkgs) {
     }
 }
 
-# Configurar TMDB, país e idioma sin teclear en el mando
+# Configurar TMDB, país e idioma sin teclear en el mando (solo activo en builds debug; en release usar Ajustes)
 $broadcastArgs = @("-s", $target, "shell", "am", "broadcast", "-a", "com.minimaltv.launcher.ACTION_CONFIGURE", "-n", "com.minimaltv.launcher/.data.prefs.AdbConfigReceiver", "--es", "region", $Region, "--es", "language", $Language)
 if (-not [string]::IsNullOrWhiteSpace($TmdbApiKey)) {
     $broadcastArgs += @("--es", "tmdb_api_key", $TmdbApiKey)
 }
-& $adb @broadcastArgs | Out-Null
+if (-not [string]::IsNullOrWhiteSpace($TmdbProxyUrl)) {
+    $broadcastArgs += @("--es", "tmdb_proxy_url", $TmdbProxyUrl)
+}
+& $adb @broadcastArgs 2>$null | Out-Null
 
-# Debloat seguro y reversible (NUNCA toca drivers de imagen AiPQ, HDMI 2.1, 144 Hz, Wi-Fi, Bluetooth ni DRM)
+# Debloat seguro y reversible (NUNCA toca drivers de imagen AiPQ, HDMI 2.1, 144 Hz, Wi-Fi, Bluetooth, DRM ni Chromecast)
 if ($Debloat) {
-    Write-Host "`n[5/5] Limpiando Google TV (PPV/anuncios) y estableciendo MinimalTV como pantalla principal..." -ForegroundColor Yellow
+    Write-Host "`n[5/5] Limpiando Google TV (PPV/anuncios) y estableciendo Fonse TV como pantalla principal..." -ForegroundColor Yellow
 
     $installedPackages = (& $adb -s $target shell pm list packages) -replace "^package:", "" | ForEach-Object { $_.Trim() }
 
@@ -130,14 +135,14 @@ if ($Debloat) {
         }
     }
 
-    Write-Host "  Estableciendo MinimalTV como launcher predeterminado..." -ForegroundColor Green
+    Write-Host "  Estableciendo Fonse TV como launcher predeterminado..." -ForegroundColor Green
     & $adb -s $target shell cmd package set-home-activity com.minimaltv.launcher/.MainActivity
     & $adb -s $target shell am start -n com.minimaltv.launcher/.MainActivity
 } else {
-    Write-Host "`n[5/5] Modo prueba: MinimalTV instalado SIN desactivar Google TV todavía." -ForegroundColor Green
+    Write-Host "`n[5/5] Modo prueba: Fonse TV instalado SIN desactivar Google TV todavía." -ForegroundColor Green
     Write-Host "      Ábrelo primero para probarlo. Cuando estés listo para reemplazar Google TV," -ForegroundColor Green
     Write-Host "      vuelve a ejecutar este script añadiendo el parámetro -Debloat." -ForegroundColor Green
     & $adb -s $target shell am start -n com.minimaltv.launcher/.MainActivity
 }
 
-Write-Host "`n¡Listo! MinimalTV está activo en tu TCL 55C6K." -ForegroundColor Cyan
+Write-Host "`n¡Listo! Fonse TV está activo en tu TCL." -ForegroundColor Cyan

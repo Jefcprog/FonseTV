@@ -1,6 +1,6 @@
-# MinimalTV — Launcher minimalista en español para TCL 55C6K
+# Fonse TV — Launcher minimalista en español para TCL 55C6K / Android TV
 
-Interfaz de televisor hecha desde cero en **Kotlin + Jetpack Compose for TV** para reemplazar la pantalla principal de Google TV en el **TCL 55C6K** (Android 12, 4K UHD QD-Mini LED, HDMI 2.1, 144 Hz) sin perder Widevine L1 (4K HDR/Dolby Vision), atenuación local Mini-LED ni el procesamiento AiPQ Pro.
+Interfaz de televisor hecha desde cero en **Kotlin + Jetpack Compose for TV** para reemplazar la pantalla principal de Google TV / Android TV en tu **TCL 55C6K** (Android 12, 4K UHD QD-Mini LED, HDMI 2.1, 144 Hz) y TCL Android TV 9+ sin perder Widevine L1 (4K HDR/Dolby Vision), atenuación local Mini-LED, Chromecast Built-in ni el procesamiento AiPQ Pro.
 
 ## Qué incluye
 
@@ -49,28 +49,28 @@ Para las filas de **Películas en tus apps** y **Series en tus apps** (100% solo
 
 ```powershell
 cd scripts
-.\instalar_y_limpiar_tcl55c6k.ps1 -TvIp 192.168.1.50 -TmdbApiKey "TU_CLAVE_TMDB" -Region CO -Language es-MX
+.\instalar_y_limpiar_tcl55c6k.ps1 -TvIp 192.168.100.2 -Region EC -Language es-MX
 ```
 
 ### Opción B — Instalar y reemplazar Google TV (quitar PPV y anuncios)
 
 ```powershell
 cd scripts
-.\instalar_y_limpiar_tcl55c6k.ps1 -TvIp 192.168.1.50 -TmdbApiKey "TU_CLAVE_TMDB" -Region CO -Language es-MX -Debloat
+.\instalar_y_limpiar_tcl55c6k.ps1 -TvIp 192.168.100.2 -Region EC -Language es-MX -Debloat
 ```
 
-> Cambia `-Region` a tu país (`CO`, `MX`, `ES`, `AR`, `CL`, `PE`, `EC`, `US`) y `-Language` a `es-MX` o `es-ES`.
+> Cambia `-Region` a tu país (`EC`, `CO`, `MX`, `ES`, `AR`, `CL`, `PE`, `US`) y `-Language` a `es-MX` o `es-ES`. En builds `release`, configura el proxy o clave TMDB desde **Ajustes → Fuente TMDB** en el televisor.
 
-### Actualizar clave TMDB o país en cualquier momento
+### Actualizar proxy o clave TMDB en builds debug
 
 ```powershell
-.\configurar_tmdb.ps1 -TvIp 192.168.1.50 -TmdbApiKey "TU_CLAVE_TMDB" -Region ES -Language es-ES
+.\configurar_tmdb.ps1 -TvIp 192.168.100.2 -TmdbProxyUrl "https://tu-proxy-tmdb/3" -Region EC -Language es-MX
 ```
 
 ### Volver a Google TV de fábrica (100% reversible)
 
 ```powershell
-.\restaurar_google_tv.ps1 -TvIp 192.168.1.50
+.\restaurar_google_tv.ps1 -TvIp 192.168.100.2
 ```
 
 ---
