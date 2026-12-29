@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#07090D"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#111827"
+        android:pathData="M24,24h272c8.84,0 16,7.16 16,16v100c0,8.84 -7.16,16 -16,16H24c-8.84,0 -16,-7.16 -16,-16V40c0,-8.84 7.16,-16 16,-16z" />
+    <!-- Monograma F de Fonse TV -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M58,52h46v14H74v18h24v14H74v30H58z" />
+    <path
+        android:fillColor="#E6EDF7"
+        android:pathData="M128,62h132v14H128zM128,88h90v12H128zM128,112h60v10H128z" />
+</vector>

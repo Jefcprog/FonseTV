@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Fonse TV</string>
+    <string name="accessibility_service_label">Atajo de control remoto Fonse TV</string>
+    <string name="accessibility_service_desc">Permite mostrar u ocultar la superposición de RAM, almacenamiento y red (Mbps) con un botón de tu control remoto desde cualquier aplicación.</string>
+</resources>

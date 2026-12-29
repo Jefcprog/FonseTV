@@ -1,0 +1,301 @@
+package com.minimaltv.launcher.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.minimaltv.launcher.data.model.AppItem
+import com.minimaltv.launcher.data.model.NativeRecommendation
+import com.minimaltv.launcher.data.model.TmdbRecommendation
+import com.minimaltv.launcher.ui.LauncherUiState
+import com.minimaltv.launcher.ui.components.AppTileCard
+import com.minimaltv.launcher.ui.components.NativeMediaCard
+import com.minimaltv.launcher.ui.components.NowPlayingBar
+import com.minimaltv.launcher.ui.components.SectionHeader
+import com.minimaltv.launcher.ui.components.TmdbPosterCard
+import com.minimaltv.launcher.ui.theme.MinimalColors
+
+@Composable
+fun HomeScreen(
+    state: LauncherUiState,
+    onLaunchApp: (AppItem) -> Unit,
+    onOpenAppMenu: (AppItem) -> Unit,
+    onToggleEditMode: () -> Unit,
+    onMoveApp: (AppItem, Int) -> Unit,
+    onFinishReorder: () -> Unit,
+    onMediaPrevious: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onOpenNowPlayingApp: () -> Unit,
+    onOpenNativeItem: (NativeRecommendation) -> Unit,
+    onOpenTmdbItem: (TmdbRecommendation) -> Unit,
+    onOpenSettings: () -> Unit,
+    onRequestTvPermission: () -> Unit
+) {
+    val firstAppFocus = remember { FocusRequester() }
+    LaunchedEffect(state.homeApps.isNotEmpty()) {
+        if (state.homeApps.isNotEmpty()) {
+            runCatching { firstAppFocus.requestFocus() }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 48.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        // 1. Fila principal: Mis aplicaciones (foco inmediato al encender la TV)
+        item(key = "apps_row") {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 40.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Mis aplicaciones",
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        if (state.reorderingPackage != null) {
+                            Text(
+                                text = "Usa ◀ ▶ para ordenar la app · Pulsa OK al terminar",
+                                style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.Accent)
+                            )
+                        } else if (state.isEditMode) {
+                            Text(
+                                text = "Pulsa OK en cualquier app para ordenar u ocultar",
+                                style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.TextSecondary)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onToggleEditMode,
+                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = if (state.isEditMode) MinimalColors.Accent.copy(alpha = 0.25f) else MinimalColors.Surface,
+                            focusedContainerColor = MinimalColors.Accent,
+                            contentColor = if (state.isEditMode) Color.White else MinimalColors.TextSecondary,
+                            focusedContentColor = Color.White
+                        ),
+                        border = ClickableSurfaceDefaults.border(
+                            border = Border(
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (state.isEditMode) MinimalColors.Accent else MinimalColors.BorderIdle
+                                ),
+                                shape = RoundedCornerShape(999.dp)
+                            ),
+                            focusedBorder = Border(
+                                border = BorderStroke(2.dp, Color.White),
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                        )
+                    ) {
+                        Text(
+                            text = if (state.isEditMode) "Listo" else "Organizar",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    itemsIndexed(
+                        items = state.homeApps,
+                        key = { _, app -> app.packageName }
+                    ) { index, app ->
+                        AppTileCard(
+                            app = app,
+                            isEditMode = state.isEditMode,
+                            isBeingReordered = state.reorderingPackage == app.packageName,
+                            onClick = { onLaunchApp(app) },
+                            onOpenMenu = { onOpenAppMenu(app) },
+                            onMoveLeft = { onMoveApp(app, -1) },
+                            onMoveRight = { onMoveApp(app, 1) },
+                            onFinishReorder = onFinishReorder,
+                            modifier = if (index == 0 && state.reorderingPackage == null) {
+                                Modifier.focusRequester(firstAppFocus)
+                            } else {
+                                Modifier
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Aviso discreto solo si aún falta el permiso de "Seguir viendo"
+        if (state.prefs.showNativeRows && !state.hasTvListingsPermission) {
+            item(key = "setup_hints") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    HintCard(
+                        title = "Activar \"Seguir viendo\"",
+                        subtitle = "Concede el permiso para continuar lo que estás viendo en cada aplicación.",
+                        actionLabel = "Conceder permiso",
+                        onClick = onRequestTvPermission,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // 3. Fila "Seguir viendo" (solo en progreso, sin Watchlist ni pagos extra)
+        if (state.watchNext.isNotEmpty()) {
+            item(key = "watch_next_row") {
+                Column {
+                    SectionHeader(
+                        title = "Seguir viendo",
+                        badge = "En progreso"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(
+                            items = state.watchNext,
+                            key = { "wn_${it.packageName}_${it.id}" }
+                        ) { item ->
+                            NativeMediaCard(
+                                item = item,
+                                onClick = { onOpenNativeItem(item) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Filas de recomendaciones separadas por CADA app de streaming instalada (solo suscripción, 0 % PPV)
+        if (state.prefs.showTmdbRows && state.perAppRecommendations.isNotEmpty()) {
+            items(
+                items = state.perAppRecommendations,
+                key = { "app_rec_${it.packageName}" }
+            ) { row ->
+                Column {
+                    SectionHeader(
+                        title = "Recomendado en ${row.appName}",
+                        badge = "Incluido en tu suscripción · ${state.prefs.region}"
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(
+                            items = row.items,
+                            key = { "${row.packageName}_${it.mediaType.name}_${it.id}" }
+                        ) { item ->
+                            TmdbPosterCard(
+                                item = item,
+                                onClick = { onOpenTmdbItem(item) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Error discreto de TMDB si ocurrió alguno
+        if (state.prefs.showTmdbRows && !state.tmdbError.isNullOrBlank()) {
+            item(key = "tmdb_error") {
+                Text(
+                    text = state.tmdbError,
+                    style = MaterialTheme.typography.bodyMedium.copy(color = MinimalColors.Danger),
+                    modifier = Modifier.padding(horizontal = 40.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HintCard(
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = MinimalColors.Surface,
+            focusedContainerColor = MinimalColors.SurfaceElevated
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, MinimalColors.BorderIdle),
+                shape = RoundedCornerShape(14.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, MinimalColors.Accent),
+                shape = RoundedCornerShape(14.dp)
+            )
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.Accent),
+                modifier = Modifier.padding(start = 16.dp)
+            )
+        }
+    }
+}

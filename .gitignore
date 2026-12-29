@@ -1,0 +1,30 @@
+# Gradle & Android build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE
+.idea/
+*.iml
+local.properties
+
+# Secrets & signing keys (NEVER commit)
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+
+# Device-specific package backups
+scripts/backup_paquetes_*.txt
+
+# OS junk
+.DS_Store
+Thumbs.db

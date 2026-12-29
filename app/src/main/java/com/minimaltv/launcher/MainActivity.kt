@@ -1,0 +1,161 @@
+package com.minimaltv.launcher
+
+import android.os.Bundle
+import com.minimaltv.launcher.data.tvprovider.TvProviderRepository
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import com.minimaltv.launcher.ui.LauncherTab
+import com.minimaltv.launcher.ui.LauncherViewModel
+import com.minimaltv.launcher.ui.components.TopNavBar
+import com.minimaltv.launcher.ui.screens.AllAppsScreen
+import com.minimaltv.launcher.ui.screens.AppOptionsDialog
+import com.minimaltv.launcher.ui.screens.HomeScreen
+import com.minimaltv.launcher.ui.screens.InputsScreen
+import com.minimaltv.launcher.ui.screens.SettingsScreen
+import com.minimaltv.launcher.ui.screens.TmdbDetailDialog
+import com.minimaltv.launcher.ui.theme.MinimalColors
+import com.minimaltv.launcher.ui.theme.MinimalTvTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: LauncherViewModel by viewModels()
+
+    private val tvListingsPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.refreshAll(forceTmdb = false)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            MinimalTvTheme {
+                MinimalTvRoot(
+                    viewModel = viewModel,
+                    onRequestTvPermission = {
+                        tvListingsPermissionLauncher.launch(TvProviderRepository.PERMISSION_READ_TV_LISTINGS)
+                    }
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Al volver al launcher desde una app de streaming, actualiza "Seguir viendo", stats y apps
+        viewModel.refreshSystemStats()
+        viewModel.refreshAll(forceTmdb = false)
+    }
+}
+
+@Composable
+private fun MinimalTvRoot(
+    viewModel: LauncherViewModel,
+    onRequestTvPermission: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsState()
+
+    // Como Launcher principal, el botón Atrás cierra diálogos, sale de Organizar o vuelve a Inicio
+    BackHandler(enabled = true) {
+        when {
+            state.selectedTmdbItem != null -> viewModel.dismissTmdbDetail()
+            state.selectedAppForMenu != null -> viewModel.dismissAppMenu()
+            state.reorderingPackage != null -> viewModel.finishReordering()
+            state.isEditMode -> viewModel.exitEditMode()
+            state.activeTab != LauncherTab.HOME -> viewModel.selectTab(LauncherTab.HOME)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MinimalColors.Background)
+    ) {
+        TopNavBar(
+            activeTab = state.activeTab,
+            onSelectTab = viewModel::selectTab,
+            onOpenSystemSettings = viewModel::openSystemSettings
+        )
+
+        Box(modifier = Modifier.weight(1f)) {
+            when (state.activeTab) {
+                LauncherTab.HOME -> HomeScreen(
+                    state = state,
+                    onLaunchApp = { viewModel.launchApp(it.packageName) },
+                    onOpenAppMenu = viewModel::openAppMenu,
+                    onToggleEditMode = viewModel::toggleEditMode,
+                    onMoveApp = { app, delta -> viewModel.moveApp(app.packageName, delta) },
+                    onFinishReorder = viewModel::finishReordering,
+                    onMediaPrevious = viewModel::skipMediaPrevious,
+                    onMediaPlayPause = viewModel::toggleMediaPlayPause,
+                    onMediaNext = viewModel::skipMediaNext,
+                    onOpenNowPlayingApp = viewModel::openNowPlayingApp,
+                    onOpenNativeItem = viewModel::openNativeRecommendation,
+                    onOpenTmdbItem = viewModel::openTmdbDetail,
+                    onOpenSettings = { viewModel.selectTab(LauncherTab.SETTINGS) },
+                    onRequestTvPermission = onRequestTvPermission
+                )
+
+                LauncherTab.APPS -> AllAppsScreen(
+                    state = state,
+                    onLaunchApp = { viewModel.launchApp(it.packageName) },
+                    onOpenAppMenu = viewModel::openAppMenu,
+                    onToggleEditMode = viewModel::toggleEditMode,
+                    onMoveApp = { app, delta -> viewModel.moveApp(app.packageName, delta) },
+                    onFinishReorder = viewModel::finishReordering,
+                    onToggleShowHidden = viewModel::toggleShowHiddenInAppsTab
+                )
+
+                LauncherTab.INPUTS -> InputsScreen(
+                    inputs = state.tvInputs,
+                    onSelectInput = { viewModel.switchToInput(it.id) },
+                    onOpenSystemSettings = viewModel::openSystemSettings
+                )
+
+                LauncherTab.SETTINGS -> SettingsScreen(
+                    state = state,
+                    onRequestTvPermission = onRequestTvPermission,
+                    onToggleNativeRows = viewModel::setShowNativeRows,
+                    onToggleTmdbRows = viewModel::setShowTmdbRows,
+                    onRefreshNow = { viewModel.refreshAll(forceTmdb = true) },
+                    onToggleOverlay = viewModel::toggleOverlay,
+                    onSelectOverlayCorner = viewModel::selectOverlayCorner,
+                    onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
+                    onOpenAccessibilityPermission = viewModel::openAccessibilitySettings
+                )
+            }
+        }
+    }
+
+    state.selectedAppForMenu?.let { app ->
+        AppOptionsDialog(
+            app = app,
+            onDismiss = viewModel::dismissAppMenu,
+            onOpen = { viewModel.launchApp(app.packageName) },
+            onStartReorder = { viewModel.startReordering(app.packageName) },
+            onMoveToFront = { viewModel.moveAppToFront(app.packageName) },
+            onToggleHidden = { viewModel.setAppHidden(app.packageName, !app.isHidden) },
+            onOpenAppInfo = { viewModel.openAppDetails(app.packageName) }
+        )
+    }
+
+    state.selectedTmdbItem?.let { tmdbItem ->
+        TmdbDetailDialog(
+            item = tmdbItem,
+            onDismiss = viewModel::dismissTmdbDetail,
+            onOpenInProvider = { pkg -> viewModel.launchApp(pkg, tmdbItem.title) }
+        )
+    }
+}

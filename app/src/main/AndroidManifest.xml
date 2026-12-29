@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Necesario para cargar pósteres, catálogo y estado de red (Wi-Fi/Ethernet) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Necesario en Android 11/12+ para listar todas las apps de streaming instaladas -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <!-- Necesario para leer filas "Seguir viendo" de las apps instaladas -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+    <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
+
+    <!-- Superposición semitransparente de RAM, almacenamiento, red y control de música -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Aplicación dedicada a Android TV / Google TV (mando a distancia) -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="true" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".FonseTvApplication"
+        android:allowBackup="true"
+        android:banner="@drawable/fonse_tv_banner"
+        android:icon="@drawable/fonse_tv_icon"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MinimalTV">
+
+        <activity
+            android:name=".MainActivity"
+            android:clearTaskOnLaunch="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:stateNotNeeded="true">
+
+            <!-- Se registra como Launcher principal (botón Home del mando TCL) -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Receptor opcional para configurar clave TMDB y país por ADB sin teclear con el mando -->
+        <receiver
+            android:name=".data.prefs.AdbConfigReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.minimaltv.launcher.ACTION_CONFIGURE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Superposición semitransparente de RAM, Almacenamiento y Red sobre cualquier aplicación -->
+        <service
+            android:name=".overlay.SystemStatsOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Monitor flotante de RAM, almacenamiento y red en televisor" />
+        </service>
+
+        <!-- Servicio de atajo del control remoto para mostrar/ocultar la superposición en cualquier app -->
+        <service
+            android:name=".overlay.RemoteShortcutAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/fonse_accessibility_config" />
+        </service>
+
+        <!-- Superposición interactiva de control de música (esquina inferior derecha, botón T) -->
+        <service
+            android:name=".overlay.MusicControlOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Control flotante interactivo de música con botón T" />
+        </service>
+
+        <!-- Receptor del botón "T en un círculo" de TCL y arranque del monitor de red -->
+        <receiver
+            android:name=".overlay.TclTKeyReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="tcl.sys.intent.action.TKey" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Lector de sesión multimedia para controlar Spotify / música en segundo plano -->
+        <service
+            android:name=".data.media.FonseMediaListenerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

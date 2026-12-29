@@ -1,0 +1,750 @@
+package com.minimaltv.launcher.ui.components
+
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsInputHdmi
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Glow
+import androidx.tv.material3.Icon
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import com.minimaltv.launcher.R
+import com.minimaltv.launcher.data.model.AppItem
+import com.minimaltv.launcher.data.model.NativeRecommendation
+import com.minimaltv.launcher.data.model.TmdbRecommendation
+import com.minimaltv.launcher.ui.LauncherTab
+import com.minimaltv.launcher.ui.theme.MinimalColors
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun TopNavBar(
+    activeTab: LauncherTab,
+    onSelectTab: (LauncherTab) -> Unit,
+    onOpenSystemSettings: () -> Unit
+) {
+    var timeText by remember { mutableStateOf(formatNow()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            timeText = formatNow()
+            delay(15_000L)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 40.dp, vertical = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Marca discreta + navegación principal
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 16.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.fonse_tv_emblem),
+                    contentDescription = "Logo Fonse TV",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Fonse TV",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.4.sp
+                        )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MinimalColors.Accent)
+                    )
+                }
+            }
+
+            NavPill(
+                label = LauncherTab.HOME.label,
+                icon = Icons.Rounded.Home,
+                selected = activeTab == LauncherTab.HOME,
+                onClick = { onSelectTab(LauncherTab.HOME) }
+            )
+            NavPill(
+                label = LauncherTab.APPS.label,
+                icon = Icons.Rounded.Apps,
+                selected = activeTab == LauncherTab.APPS,
+                onClick = { onSelectTab(LauncherTab.APPS) }
+            )
+            NavPill(
+                label = LauncherTab.INPUTS.label,
+                icon = Icons.Rounded.SettingsInputHdmi,
+                selected = activeTab == LauncherTab.INPUTS,
+                onClick = { onSelectTab(LauncherTab.INPUTS) }
+            )
+            NavPill(
+                label = LauncherTab.SETTINGS.label,
+                icon = Icons.Rounded.Tune,
+                selected = activeTab == LauncherTab.SETTINGS,
+                onClick = { onSelectTab(LauncherTab.SETTINGS) }
+            )
+        }
+
+        // Acceso directo a Ajustes del televisor (imagen AiPQ / 144Hz / sonido) + reloj
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            NavPill(
+                label = "Ajustes TV",
+                icon = Icons.Rounded.Settings,
+                selected = false,
+                onClick = onOpenSystemSettings
+            )
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = MinimalColors.TextSecondary,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) MinimalColors.SurfaceElevated else Color.Transparent,
+            focusedContainerColor = MinimalColors.Accent,
+            contentColor = if (selected) MinimalColors.TextPrimary else MinimalColors.TextSecondary,
+            focusedContentColor = Color.White
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(
+                    1.dp,
+                    if (selected) MinimalColors.Accent.copy(alpha = 0.5f) else MinimalColors.BorderIdle
+                ),
+                shape = RoundedCornerShape(999.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(999.dp)
+            )
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
+            )
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    badge: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 40.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge
+        )
+        if (!badge.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MinimalColors.SurfaceElevated)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = badge,
+                    style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.TextSecondary)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AppTileCard(
+    app: AppItem,
+    isEditMode: Boolean,
+    isBeingReordered: Boolean = false,
+    onClick: () -> Unit,
+    onOpenMenu: () -> Unit,
+    onMoveLeft: () -> Unit = {},
+    onMoveRight: () -> Unit = {},
+    onFinishReorder: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    var longPressConsumed by remember(app.packageName) { mutableStateOf(false) }
+    val reorderFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(isBeingReordered) {
+        if (isBeingReordered) {
+            runCatching { reorderFocusRequester.requestFocus() }
+        }
+    }
+
+    Surface(
+        onClick = {
+            when {
+                isBeingReordered -> onFinishReorder()
+                isEditMode -> onOpenMenu()
+                else -> onClick()
+            }
+        },
+        modifier = modifier
+            .focusRequester(reorderFocusRequester)
+            .width(178.dp)
+            .height(104.dp)
+            .alpha(if (app.isHidden) 0.55f else 1f)
+            .onPreviewKeyEvent { keyEvent ->
+                val native = keyEvent.nativeKeyEvent
+                val code = native.keyCode
+
+                // Mientras se está moviendo esta app, las flechas ◀ ▶ la desplazan en tiempo real
+                if (isBeingReordered) {
+                    if (keyEvent.type == KeyEventType.KeyDown) {
+                        when (code) {
+                            AndroidKeyEvent.KEYCODE_DPAD_LEFT,
+                            AndroidKeyEvent.KEYCODE_DPAD_UP -> {
+                                onMoveLeft()
+                                return@onPreviewKeyEvent true
+                            }
+                            AndroidKeyEvent.KEYCODE_DPAD_RIGHT,
+                            AndroidKeyEvent.KEYCODE_DPAD_DOWN -> {
+                                onMoveRight()
+                                return@onPreviewKeyEvent true
+                            }
+                            AndroidKeyEvent.KEYCODE_DPAD_CENTER,
+                            AndroidKeyEvent.KEYCODE_ENTER,
+                            AndroidKeyEvent.KEYCODE_NUMPAD_ENTER,
+                            AndroidKeyEvent.KEYCODE_BACK -> {
+                                onFinishReorder()
+                                return@onPreviewKeyEvent true
+                            }
+                        }
+                    } else if (keyEvent.type == KeyEventType.KeyUp) {
+                        if (code == AndroidKeyEvent.KEYCODE_DPAD_LEFT ||
+                            code == AndroidKeyEvent.KEYCODE_DPAD_RIGHT ||
+                            code == AndroidKeyEvent.KEYCODE_DPAD_UP ||
+                            code == AndroidKeyEvent.KEYCODE_DPAD_DOWN
+                        ) {
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                    return@onPreviewKeyEvent false
+                }
+
+                val isSelectKey = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == AndroidKeyEvent.KEYCODE_ENTER ||
+                    code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
+                val isMenuKey = code == AndroidKeyEvent.KEYCODE_INFO ||
+                    code == AndroidKeyEvent.KEYCODE_BOOKMARK
+
+                when {
+                    isMenuKey && keyEvent.type == KeyEventType.KeyDown -> {
+                        onOpenMenu()
+                        true
+                    }
+                    isSelectKey && keyEvent.type == KeyEventType.KeyDown && native.repeatCount > 0 -> {
+                        if (!longPressConsumed) {
+                            longPressConsumed = true
+                            onOpenMenu()
+                        }
+                        true
+                    }
+                    isSelectKey && keyEvent.type == KeyEventType.KeyUp && longPressConsumed -> {
+                        longPressConsumed = false
+                        true
+                    }
+                    else -> false
+                }
+            },
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = MinimalColors.Surface,
+            focusedContainerColor = MinimalColors.SurfaceElevated
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (isBeingReordered) 1.09f else 1.07f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(
+                    if (isBeingReordered) 3.dp else if (isEditMode) 1.5.dp else 1.dp,
+                    if (isBeingReordered) MinimalColors.Accent else if (isEditMode) MinimalColors.Accent.copy(alpha = 0.55f) else MinimalColors.BorderIdle
+                ),
+                shape = RoundedCornerShape(14.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(
+                    if (isBeingReordered) 3.dp else 2.5.dp,
+                    if (isBeingReordered) Color.White else if (isEditMode) Color.White else MinimalColors.Accent
+                ),
+                shape = RoundedCornerShape(14.dp)
+            )
+        ),
+        glow = ClickableSurfaceDefaults.glow(
+            focusedGlow = Glow(
+                elevationColor = MinimalColors.Accent.copy(alpha = if (isBeingReordered) 0.65f else 0.40f),
+                elevation = if (isBeingReordered) 14.dp else 10.dp
+            )
+        )
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (app.banner != null) {
+                AsyncImage(
+                    model = app.banner,
+                    contentDescription = app.label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))
+                            )
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (app.icon != null) {
+                        AsyncImage(
+                            model = app.icon,
+                            contentDescription = app.label,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    }
+                    Text(
+                        text = app.label,
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (isBeingReordered) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MinimalColors.Accent)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "◀ Mover · OK listo ▶",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (isEditMode) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MinimalColors.Accent.copy(alpha = 0.95f))
+                                .padding(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Organizar",
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                    if (app.isHidden) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.75f))
+                                .padding(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = "Oculta",
+                                tint = MinimalColors.Danger,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                    if (app.isPinned) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.65f))
+                                .padding(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PushPin,
+                                contentDescription = "Fijada",
+                                tint = MinimalColors.Accent,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NativeMediaCard(
+    item: NativeRecommendation,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .width(250.dp)
+            .height(152.dp),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = MinimalColors.Surface,
+            focusedContainerColor = MinimalColors.SurfaceElevated
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, MinimalColors.BorderIdle),
+                shape = RoundedCornerShape(14.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.5.dp, MinimalColors.Accent),
+                shape = RoundedCornerShape(14.dp)
+            )
+        ),
+        glow = ClickableSurfaceDefaults.glow(
+            focusedGlow = Glow(
+                elevationColor = MinimalColors.Accent.copy(alpha = 0.30f),
+                elevation = 10.dp
+            )
+        )
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!item.posterUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = item.posterUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.15f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.90f)
+                            )
+                        )
+                    )
+            )
+
+            // Etiqueta de la app instalada
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = item.appName,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = MinimalColors.Accent,
+                        fontSize = 11.sp
+                    ),
+                    maxLines = 1
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 14.sp,
+                        color = Color.White
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!item.subtitle.isNullOrBlank()) {
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 12.sp,
+                            color = MinimalColors.TextSecondary
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (item.progressFraction > 0.01f) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.25f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(item.progressFraction)
+                                .background(MinimalColors.Accent)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TmdbPosterCard(
+    item: TmdbRecommendation,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .width(168.dp)
+            .height(256.dp),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = MinimalColors.Surface,
+            focusedContainerColor = MinimalColors.SurfaceElevated
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, MinimalColors.BorderIdle),
+                shape = RoundedCornerShape(14.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.5.dp, MinimalColors.Accent),
+                shape = RoundedCornerShape(14.dp)
+            )
+        ),
+        glow = ClickableSurfaceDefaults.glow(
+            focusedGlow = Glow(
+                elevationColor = MinimalColors.Accent.copy(alpha = 0.35f),
+                elevation = 12.dp
+            )
+        )
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!item.posterUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = item.posterUrl,
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.25f),
+                            0.5f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.94f)
+                        )
+                    )
+            )
+
+            if (item.voteAverage > 0.0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.Black.copy(alpha = 0.78f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "%.1f", item.voteAverage),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = MinimalColors.Accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 13.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (item.releaseYear.isNotBlank()) {
+                    Text(
+                        text = "${item.releaseYear} · ${item.mediaType.labelEs}",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 11.sp,
+                            color = MinimalColors.TextSecondary
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatNow(): String {
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+}
