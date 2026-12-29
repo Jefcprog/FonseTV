@@ -19,6 +19,7 @@ class AdbConfigReceiver : BroadcastReceiver() {
 
         val pendingResult = goAsync()
         val apiKey = intent.getStringExtra(EXTRA_TMDB_API_KEY)
+        val proxyUrl = intent.getStringExtra(EXTRA_TMDB_PROXY_URL)
         val region = intent.getStringExtra(EXTRA_REGION)
         val language = intent.getStringExtra(EXTRA_LANGUAGE)
 
@@ -26,6 +27,7 @@ class AdbConfigReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (!apiKey.isNullOrBlank()) repo.updateTmdbApiKey(apiKey)
+                if (!proxyUrl.isNullOrBlank()) repo.updateTmdbProxyUrl(proxyUrl)
                 if (!region.isNullOrBlank()) repo.updateRegion(region)
                 if (!language.isNullOrBlank()) repo.updateLanguage(language)
             } finally {
@@ -37,6 +39,7 @@ class AdbConfigReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_CONFIGURE = "com.minimaltv.launcher.ACTION_CONFIGURE"
         const val EXTRA_TMDB_API_KEY = "tmdb_api_key"
+        const val EXTRA_TMDB_PROXY_URL = "tmdb_proxy_url"
         const val EXTRA_REGION = "region"
         const val EXTRA_LANGUAGE = "language"
     }

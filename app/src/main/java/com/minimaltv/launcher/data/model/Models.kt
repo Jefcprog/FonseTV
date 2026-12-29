@@ -113,6 +113,8 @@ enum class OverlayShortcut(val labelEs: String, val hintEs: String) {
 
 data class LauncherPrefs(
     val tmdbApiKey: String = "",
+    val tmdbProxyUrl: String = "",
+    val hasCustomTmdbKey: Boolean = false,
     val region: String = "EC",
     val language: String = "es-MX",
     val pinnedPackages: List<String> = emptyList(),
@@ -123,4 +125,7 @@ data class LauncherPrefs(
     val overlayEnabled: Boolean = false,
     val overlayCorner: OverlayCorner = OverlayCorner.TOP_END,
     val overlayShortcut: OverlayShortcut = OverlayShortcut.INFO_OR_HOLD_MUTE
-)
+) {
+    val hasTmdbSource: Boolean
+        get() = tmdbProxyUrl.isNotBlank() || tmdbApiKey.isNotBlank()
+}

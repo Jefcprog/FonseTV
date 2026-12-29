@@ -58,6 +58,7 @@ data class LauncherUiState(
     val tmdbError: String? = null,
     val selectedAppForMenu: AppItem? = null,
     val selectedTmdbItem: TmdbRecommendation? = null,
+    val showTmdbConfigDialog: Boolean = false,
     val showHiddenInAppsTab: Boolean = false,
     val isEditMode: Boolean = false,
     val reorderingPackage: String? = null,
@@ -190,9 +191,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             //    y localizar los títulos al español de Latinoamérica si alguna app los envió en inglés.
             if (prefs.showNativeRows && hasPerm) {
                 val rawWatchNext = tvProviderRepo.loadWatchNext(apps)
-                val localizedWatchNext = if (prefs.tmdbApiKey.isNotBlank()) {
+                val localizedWatchNext = if (prefs.hasTmdbSource) {
                     tmdbRepo.localizeWatchNextTitles(
                         apiKey = prefs.tmdbApiKey,
+                        proxyUrl = prefs.tmdbProxyUrl,
                         language = prefs.language,
                         items = rawWatchNext
                     )
@@ -212,10 +214,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
 
             // 2. Cargar recomendaciones por cada app instalada (solo suscripción / flatrate, cero PPV)
-            if (prefs.showTmdbRows && prefs.tmdbApiKey.isNotBlank()) {
+            if (prefs.showTmdbRows && prefs.hasTmdbSource) {
                 _uiState.update { it.copy(tmdbLoading = true, tmdbError = null) }
                 val feed = tmdbRepo.loadRecommendationsByApp(
                     apiKey = prefs.tmdbApiKey,
+                    proxyUrl = prefs.tmdbProxyUrl,
                     region = prefs.region,
                     language = prefs.language,
                     installedApps = apps,
@@ -371,6 +374,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun updateTmdbApiKey(apiKey: String) {
         viewModelScope.launch { prefsRepo.updateTmdbApiKey(apiKey) }
+    }
+
+    fun updateTmdbProxyUrl(proxyUrl: String) {
+        viewModelScope.launch { prefsRepo.updateTmdbProxyUrl(proxyUrl) }
+    }
+
+    fun saveTmdbSource(proxyUrl: String, newApiKey: String) {
+        viewModelScope.launch {
+            prefsRepo.updateTmdbProxyUrl(proxyUrl)
+            if (newApiKey.isNotBlank()) {
+                prefsRepo.updateTmdbApiKey(newApiKey)
+            }
+            dismissTmdbConfigDialog()
+        }
+    }
+
+    fun clearCustomTmdbCredentials() {
+        viewModelScope.launch {
+            prefsRepo.clearCustomTmdbCredentials()
+            dismissTmdbConfigDialog()
+        }
+    }
+
+    fun openTmdbConfigDialog() {
+        _uiState.update { it.copy(showTmdbConfigDialog = true) }
+    }
+
+    fun dismissTmdbConfigDialog() {
+        _uiState.update { it.copy(showTmdbConfigDialog = false) }
     }
 
     fun updateRegion(region: String) {

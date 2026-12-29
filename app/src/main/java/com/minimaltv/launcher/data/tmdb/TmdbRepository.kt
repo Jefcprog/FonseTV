@@ -52,17 +52,20 @@ class TmdbRepository {
 
     suspend fun localizeWatchNextTitles(
         apiKey: String,
+        proxyUrl: String = "",
         language: String,
         items: List<NativeRecommendation>
     ): List<NativeRecommendation> = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty() || items.isEmpty()) return@withContext items
+        val baseUrl = resolveBaseUrl(proxyUrl)
+        if ((cleanKey.isEmpty() && proxyUrl.isBlank()) || items.isEmpty()) return@withContext items
 
         coroutineScope {
             items.map { item ->
                 async {
                     val cacheKey = "$language|${item.title.lowercase()}"
                     val localized = titleTranslationCache[cacheKey] ?: lookupSpanishTitle(
+                        baseUrl = baseUrl,
                         apiKey = cleanKey,
                         language = language,
                         rawTitle = item.title
@@ -80,13 +83,15 @@ class TmdbRepository {
 
     suspend fun loadRecommendationsByApp(
         apiKey: String,
+        proxyUrl: String = "",
         region: String,
         language: String,
         installedApps: List<AppItem>,
         forceRefresh: Boolean = false
     ): TmdbFeedResult = withContext(Dispatchers.IO) {
         val cleanKey = apiKey.trim()
-        if (cleanKey.isEmpty()) {
+        val baseUrl = resolveBaseUrl(proxyUrl)
+        if (cleanKey.isEmpty() && proxyUrl.isBlank()) {
             return@withContext TmdbFeedResult()
         }
 
@@ -102,7 +107,7 @@ class TmdbRepository {
         }
 
         val signature = buildString {
-            append(cleanKey).append('|').append(region).append('|').append(effectiveLang).append('|')
+            append(baseUrl).append('|').append(cleanKey).append('|').append(region).append('|').append(effectiveLang).append('|')
             append(streamingApps.joinToString(",") { "${it.packageName}:${it.tmdbProviderIds.joinToString("+")}" })
         }
         val now = System.currentTimeMillis()
@@ -125,6 +130,7 @@ class TmdbRepository {
 
                         val moviesDeferred = async {
                             discoverForProvider(
+                                baseUrl = baseUrl,
                                 apiKey = cleanKey,
                                 mediaType = MediaType.MOVIE,
                                 region = region,
@@ -136,6 +142,7 @@ class TmdbRepository {
                         }
                         val seriesDeferred = async {
                             discoverForProvider(
+                                baseUrl = baseUrl,
                                 apiKey = cleanKey,
                                 mediaType = MediaType.TV,
                                 region = region,
@@ -177,6 +184,7 @@ class TmdbRepository {
     }
 
     private suspend fun discoverForProvider(
+        baseUrl: String,
         apiKey: String,
         mediaType: MediaType,
         region: String,
@@ -185,7 +193,7 @@ class TmdbRepository {
         provider: MatchedProvider,
         limit: Int
     ): List<TmdbRecommendation> = coroutineScope {
-        val url = "https://api.themoviedb.org/3/discover/${mediaType.apiPath}"
+        val url = "$baseUrl/discover/${mediaType.apiPath}"
             .toHttpUrl()
             .newBuilder()
             .addQueryParameter("language", language)
@@ -198,7 +206,7 @@ class TmdbRepository {
             .addQueryParameter("include_adult", "false")
             .addQueryParameter("page", "1")
             .apply {
-                if (!isBearerToken(apiKey)) {
+                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
                     addQueryParameter("api_key", apiKey)
                 }
             }
@@ -216,7 +224,7 @@ class TmdbRepository {
 
                 // Si TMDB no tiene sinopsis en es-MX, consultar respaldo en español general (es-ES)
                 if (localizedOverview.isBlank() && language != "es-ES") {
-                    val fallback = fetchSpanishFallbackDetails(apiKey, mediaType, dto.id)
+                    val fallback = fetchSpanishFallbackDetails(baseUrl, apiKey, mediaType, dto.id)
                     if (fallback != null) {
                         if (localizedTitle.isBlank()) {
                             localizedTitle = (fallback.title ?: fallback.name).orEmpty().trim()
@@ -259,11 +267,12 @@ class TmdbRepository {
     }
 
     private fun lookupSpanishTitle(
+        baseUrl: String,
         apiKey: String,
         language: String,
         rawTitle: String
     ): String? {
-        val url = "https://api.themoviedb.org/3/search/multi"
+        val url = "$baseUrl/search/multi"
             .toHttpUrl()
             .newBuilder()
             .addQueryParameter("query", rawTitle)
@@ -271,7 +280,7 @@ class TmdbRepository {
             .addQueryParameter("include_adult", "false")
             .addQueryParameter("page", "1")
             .apply {
-                if (!isBearerToken(apiKey)) {
+                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
                     addQueryParameter("api_key", apiKey)
                 }
             }
@@ -286,16 +295,17 @@ class TmdbRepository {
     }
 
     private fun fetchSpanishFallbackDetails(
+        baseUrl: String,
         apiKey: String,
         mediaType: MediaType,
         id: Int
     ): TmdbMediaDto? {
-        val url = "https://api.themoviedb.org/3/${mediaType.apiPath}/$id"
+        val url = "$baseUrl/${mediaType.apiPath}/$id"
             .toHttpUrl()
             .newBuilder()
             .addQueryParameter("language", "es-ES")
             .apply {
-                if (!isBearerToken(apiKey)) {
+                if (apiKey.isNotBlank() && !isBearerToken(apiKey)) {
                     addQueryParameter("api_key", apiKey)
                 }
             }
@@ -311,7 +321,7 @@ class TmdbRepository {
         val reqBuilder = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
-        if (isBearerToken(apiKey)) {
+        if (apiKey.isNotBlank() && isBearerToken(apiKey)) {
             reqBuilder.header("Authorization", "Bearer $apiKey")
         }
         client.newCall(reqBuilder.build()).execute().use { response ->
@@ -322,11 +332,22 @@ class TmdbRepository {
         }
     }
 
+    private fun resolveBaseUrl(proxyUrl: String): String {
+        val clean = proxyUrl.trim().trimEnd('/')
+        if (clean.isBlank()) return DEFAULT_TMDB_BASE
+        val valid = clean.startsWith("https://", ignoreCase = true) ||
+            clean.startsWith("http://192.168.", ignoreCase = true) ||
+            clean.startsWith("http://10.", ignoreCase = true) ||
+            clean.startsWith("http://127.0.0.1", ignoreCase = true)
+        return if (valid) clean else DEFAULT_TMDB_BASE
+    }
+
     private fun isBearerToken(apiKey: String): Boolean {
         return apiKey.length > 60 && apiKey.contains(".")
     }
 
     companion object {
+        private const val DEFAULT_TMDB_BASE = "https://api.themoviedb.org/3"
         private const val POSTER_BASE = "https://image.tmdb.org/t/p/w342"
         private const val BACKDROP_BASE = "https://image.tmdb.org/t/p/w780"
         private const val CACHE_TTL_MS = 30L * 60L * 1000L

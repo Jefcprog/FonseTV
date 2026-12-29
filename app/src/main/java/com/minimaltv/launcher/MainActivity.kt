@@ -23,6 +23,7 @@ import com.minimaltv.launcher.ui.screens.AppOptionsDialog
 import com.minimaltv.launcher.ui.screens.HomeScreen
 import com.minimaltv.launcher.ui.screens.InputsScreen
 import com.minimaltv.launcher.ui.screens.SettingsScreen
+import com.minimaltv.launcher.ui.screens.TmdbConfigDialog
 import com.minimaltv.launcher.ui.screens.TmdbDetailDialog
 import com.minimaltv.launcher.ui.theme.MinimalColors
 import com.minimaltv.launcher.ui.theme.MinimalTvTheme
@@ -70,6 +71,7 @@ private fun MinimalTvRoot(
     // Como Launcher principal, el botón Atrás cierra diálogos, sale de Organizar o vuelve a Inicio
     BackHandler(enabled = true) {
         when {
+            state.showTmdbConfigDialog -> viewModel.dismissTmdbConfigDialog()
             state.selectedTmdbItem != null -> viewModel.dismissTmdbDetail()
             state.selectedAppForMenu != null -> viewModel.dismissAppMenu()
             state.reorderingPackage != null -> viewModel.finishReordering()
@@ -133,10 +135,22 @@ private fun MinimalTvRoot(
                     onToggleOverlay = viewModel::toggleOverlay,
                     onSelectOverlayCorner = viewModel::selectOverlayCorner,
                     onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
-                    onOpenAccessibilityPermission = viewModel::openAccessibilitySettings
+                    onOpenAccessibilityPermission = viewModel::openAccessibilitySettings,
+                    onOpenTmdbConfig = viewModel::openTmdbConfigDialog
                 )
             }
         }
+    }
+
+    if (state.showTmdbConfigDialog) {
+        TmdbConfigDialog(
+            currentProxyUrl = state.prefs.tmdbProxyUrl,
+            hasCustomKey = state.prefs.hasCustomTmdbKey,
+            hasAnySource = state.prefs.hasTmdbSource,
+            onSave = viewModel::saveTmdbSource,
+            onClear = viewModel::clearCustomTmdbCredentials,
+            onDismiss = viewModel::dismissTmdbConfigDialog
+        )
     }
 
     state.selectedAppForMenu?.let { app ->

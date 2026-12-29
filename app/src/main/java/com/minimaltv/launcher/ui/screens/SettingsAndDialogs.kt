@@ -17,16 +17,25 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -55,7 +64,8 @@ fun SettingsScreen(
     onToggleOverlay: () -> Unit,
     onSelectOverlayCorner: (OverlayCorner) -> Unit,
     onOpenOverlayPermission: () -> Unit,
-    onOpenAccessibilityPermission: () -> Unit
+    onOpenAccessibilityPermission: () -> Unit,
+    onOpenTmdbConfig: () -> Unit
 ) {
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
@@ -184,6 +194,19 @@ fun SettingsScreen(
                         label = "Actualizar catálogo",
                         highlighted = false,
                         onClick = onRefreshNow
+                    )
+                }
+                item {
+                    val tmdbStatus = when {
+                        state.prefs.tmdbProxyUrl.isNotBlank() -> "Proxy TMDB activo"
+                        state.prefs.hasCustomTmdbKey -> "Clave TMDB propia"
+                        state.prefs.hasTmdbSource -> "TMDB integrado"
+                        else -> "Configurar TMDB"
+                    }
+                    SettingsActionButton(
+                        label = tmdbStatus,
+                        highlighted = state.prefs.tmdbProxyUrl.isNotBlank() || state.prefs.hasCustomTmdbKey,
+                        onClick = onOpenTmdbConfig
                     )
                 }
                 if (!state.hasTvListingsPermission) {
@@ -430,6 +453,144 @@ fun TmdbDetailDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun TmdbConfigDialog(
+    currentProxyUrl: String,
+    hasCustomKey: Boolean,
+    hasAnySource: Boolean,
+    onSave: (proxyUrl: String, newApiKey: String) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var proxyInput by remember(currentProxyUrl) { mutableStateOf(currentProxyUrl) }
+    var apiKeyInput by remember { mutableStateOf("") }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(560.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MinimalColors.Surface)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Fuente de catálogo TMDB",
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                text = "Puedes usar tu propio proxy HTTPS/LAN (recomendado para no guardar claves en el TV) o ingresar tu propia clave de TMDB. Las claves nunca se muestran en claro.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+
+            val estado = when {
+                currentProxyUrl.isNotBlank() -> "Estado actual: Proxy configurado"
+                hasCustomKey -> "Estado actual: Clave propia guardada (oculta)"
+                hasAnySource -> "Estado actual: Fuente predeterminada activa"
+                else -> "Estado actual: Sin fuente configurada"
+            }
+            Text(
+                text = estado,
+                style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.Accent)
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "URL de Proxy TMDB (opcional, ej. https://mi-proxy.workers.dev/3)",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                TvDialogInputField(
+                    value = proxyInput,
+                    onValueChange = { proxyInput = it },
+                    placeholder = "https://tu-proxy-tmdb/3",
+                    masked = false
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Clave API propia de TMDB (opcional, deja vacío para conservar la actual)",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                TvDialogInputField(
+                    value = apiKeyInput,
+                    onValueChange = { apiKeyInput = it },
+                    placeholder = if (hasCustomKey) "•••••••••••••••• (guardada)" else "Pega tu clave TMDB v3 o Bearer",
+                    masked = true
+                )
+            }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item {
+                    SettingsActionButton(
+                        label = "Guardar",
+                        highlighted = true,
+                        onClick = { onSave(proxyInput, apiKeyInput) }
+                    )
+                }
+                if (currentProxyUrl.isNotBlank() || hasCustomKey) {
+                    item {
+                        SettingsActionButton(
+                            label = "Restablecer",
+                            highlighted = false,
+                            onClick = onClear
+                        )
+                    }
+                }
+                item {
+                    SettingsActionButton(
+                        label = "Cancelar",
+                        highlighted = false,
+                        onClick = onDismiss
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvDialogInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    masked: Boolean
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(MinimalColors.SurfaceElevated)
+            .onFocusChanged { focused = it.hasFocus }
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = if (focused) MinimalColors.TextPrimary.copy(alpha = 0.7f) else MinimalColors.TextMuted
+                )
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            cursorBrush = SolidColor(MinimalColors.Accent),
+            visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
+            textStyle = TextStyle(
+                color = MinimalColors.TextPrimary,
+                fontSize = 14.sp
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

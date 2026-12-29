@@ -23,6 +23,7 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val TMDB_API_KEY = stringPreferencesKey("tmdb_api_key")
+        val TMDB_PROXY_URL = stringPreferencesKey("tmdb_proxy_url")
         val REGION = stringPreferencesKey("region")
         val LANGUAGE = stringPreferencesKey("language")
         val PINNED_PACKAGES = stringPreferencesKey("pinned_packages_csv")
@@ -36,8 +37,10 @@ class LauncherPreferencesRepository(private val context: Context) {
     }
 
     val prefsFlow: Flow<LauncherPrefs> = context.launcherDataStore.data.map { prefs ->
-        val savedKey = prefs[Keys.TMDB_API_KEY]
-        val effectiveKey = if (!savedKey.isNullOrBlank()) savedKey else BuildConfig.DEFAULT_TMDB_API_KEY
+        val savedKey = prefs[Keys.TMDB_API_KEY].orEmpty().trim()
+        val effectiveKey = if (savedKey.isNotBlank()) savedKey else BuildConfig.DEFAULT_TMDB_API_KEY
+        val savedProxy = prefs[Keys.TMDB_PROXY_URL].orEmpty().trim()
+        val effectiveProxy = if (savedProxy.isNotBlank()) savedProxy else BuildConfig.DEFAULT_TMDB_PROXY_URL
         val pinnedRaw = prefs[Keys.PINNED_PACKAGES].orEmpty()
         val pinnedList = pinnedRaw
             .split(",")
@@ -53,6 +56,8 @@ class LauncherPreferencesRepository(private val context: Context) {
 
         LauncherPrefs(
             tmdbApiKey = effectiveKey,
+            tmdbProxyUrl = effectiveProxy,
+            hasCustomTmdbKey = savedKey.isNotBlank(),
             region = prefs[Keys.REGION] ?: "EC",
             language = prefs[Keys.LANGUAGE] ?: "es-MX",
             pinnedPackages = pinnedList,
@@ -68,6 +73,17 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun updateTmdbApiKey(apiKey: String) {
         context.launcherDataStore.edit { it[Keys.TMDB_API_KEY] = apiKey.trim() }
+    }
+
+    suspend fun updateTmdbProxyUrl(proxyUrl: String) {
+        context.launcherDataStore.edit { it[Keys.TMDB_PROXY_URL] = proxyUrl.trim().trimEnd('/') }
+    }
+
+    suspend fun clearCustomTmdbCredentials() {
+        context.launcherDataStore.edit {
+            it.remove(Keys.TMDB_API_KEY)
+            it.remove(Keys.TMDB_PROXY_URL)
+        }
     }
 
     suspend fun updateRegion(region: String) {

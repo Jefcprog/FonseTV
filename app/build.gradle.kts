@@ -32,12 +32,17 @@ android {
         versionCode = 2
         versionName = "1.1.0"
 
-        // Clave TMDB inyectada en tiempo de compilación (variable de entorno TMDB_API_KEY o local.properties).
-        // Nunca se muestra en la interfaz del televisor.
+        // Proxy o clave TMDB opcionales inyectados en tiempo de compilación (env vars o local.properties).
+        // Nunca se muestran claves en claro en la interfaz ni se suben al repositorio.
+        val tmdbProxyUrl = System.getenv("TMDB_PROXY_URL")
+            ?: (project.findProperty("TMDB_PROXY_URL") as? String)
+            ?: localProps.getProperty("TMDB_PROXY_URL")
+            ?: ""
         val tmdbKey = System.getenv("TMDB_API_KEY")
             ?: (project.findProperty("TMDB_API_KEY") as? String)
             ?: localProps.getProperty("TMDB_API_KEY")
             ?: ""
+        buildConfigField("String", "DEFAULT_TMDB_PROXY_URL", "\"$tmdbProxyUrl\"")
         buildConfigField("String", "DEFAULT_TMDB_API_KEY", "\"$tmdbKey\"")
     }
 
