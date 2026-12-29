@@ -31,6 +31,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val UNHIDDEN_PACKAGES = stringSetPreferencesKey("unhidden_packages")
         val SHOW_NATIVE_ROWS = booleanPreferencesKey("show_native_rows")
         val SHOW_TMDB_ROWS = booleanPreferencesKey("show_tmdb_rows")
+        val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val OVERLAY_ENABLED = booleanPreferencesKey("overlay_enabled")
         val OVERLAY_CORNER = stringPreferencesKey("overlay_corner")
         val OVERLAY_SHORTCUT = stringPreferencesKey("overlay_shortcut")
@@ -65,6 +66,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             unhiddenPackages = prefs[Keys.UNHIDDEN_PACKAGES] ?: emptySet(),
             showNativeRows = prefs[Keys.SHOW_NATIVE_ROWS] ?: true,
             showTmdbRows = prefs[Keys.SHOW_TMDB_ROWS] ?: true,
+            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
             overlayEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
             overlayCorner = corner,
             overlayShortcut = shortcut
@@ -100,6 +102,10 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setShowTmdbRows(enabled: Boolean) {
         context.launcherDataStore.edit { it[Keys.SHOW_TMDB_ROWS] = enabled }
+    }
+
+    suspend fun setReducedMotion(enabled: Boolean) {
+        context.launcherDataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
     }
 
     suspend fun setOverlayEnabled(enabled: Boolean) {

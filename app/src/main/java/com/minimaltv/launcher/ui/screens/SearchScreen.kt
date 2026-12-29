@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -56,6 +57,7 @@ import com.minimaltv.launcher.ui.LauncherUiState
 import com.minimaltv.launcher.ui.components.AppTileCard
 import com.minimaltv.launcher.ui.components.SectionHeader
 import com.minimaltv.launcher.ui.components.TmdbPosterCard
+import com.minimaltv.launcher.ui.components.TvFocusRow
 import com.minimaltv.launcher.ui.theme.MinimalColors
 
 private val QUICK_SEARCH_CHIPS = listOf(
@@ -245,16 +247,16 @@ fun SearchScreen(
                         title = "Aplicaciones instaladas",
                         badge = "${state.searchMatchingApps.size}"
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(state.searchMatchingApps, key = { "sa_${it.packageName}" }) { app ->
+                    TvFocusRow(
+                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp)
+                    ) { firstFocus ->
+                        itemsIndexed(state.searchMatchingApps, key = { _, it -> "sa_${it.packageName}" }) { idx, app ->
                             AppTileCard(
                                 app = app,
                                 isEditMode = false,
                                 onClick = { onLaunchApp(app) },
-                                onOpenMenu = { onOpenAppMenu(app) }
+                                onOpenMenu = { onOpenAppMenu(app) },
+                                modifier = if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier
                             )
                         }
                     }
@@ -270,18 +272,18 @@ fun SearchScreen(
                         title = "Incluido en tus apps instaladas",
                         badge = "Sin pagos extra · ${state.prefs.region}"
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(
+                    TvFocusRow(
+                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp)
+                    ) { firstFocus ->
+                        itemsIndexed(
                             items = state.searchIncludedResults,
-                            key = { "si_${it.mediaType.name}_${it.id}" }
-                        ) { item ->
+                            key = { _, it -> "si_${it.mediaType.name}_${it.id}" }
+                        ) { idx, item ->
                             TmdbPosterCard(
                                 item = item,
                                 showProviderBadge = true,
-                                onClick = { onOpenTmdbItem(item) }
+                                onClick = { onOpenTmdbItem(item) },
+                                modifier = if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier
                             )
                         }
                     }
@@ -297,18 +299,18 @@ fun SearchScreen(
                         title = "Otros títulos encontrados",
                         badge = "Ver ficha o tráiler"
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(
+                    TvFocusRow(
+                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp)
+                    ) { firstFocus ->
+                        itemsIndexed(
                             items = state.searchOtherResults,
-                            key = { "so_${it.mediaType.name}_${it.id}" }
-                        ) { item ->
+                            key = { _, it -> "so_${it.mediaType.name}_${it.id}" }
+                        ) { idx, item ->
                             TmdbPosterCard(
                                 item = item,
                                 showProviderBadge = false,
-                                onClick = { onOpenTmdbItem(item) }
+                                onClick = { onOpenTmdbItem(item) },
+                                modifier = if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier
                             )
                         }
                     }

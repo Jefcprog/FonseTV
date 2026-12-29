@@ -1,13 +1,25 @@
 package com.minimaltv.launcher.ui.theme
 
+import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
+
+/**
+ * Indica si el modo de movimiento reducido está activo (por preferencia de Fonse TV
+ * o por escala de animaciones del sistema Android TV = 0).
+ * Referencia: 21ar/open-ui (MIT) - Shots 1712892259 y 1039538186.
+ */
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 object MinimalColors {
     // Paleta estricta: Rojo, Negro y Gris (optimizada para negros puros en Mini-LED / 4K)
@@ -77,10 +89,25 @@ private val MinimalTypography = Typography(
 )
 
 @Composable
-fun MinimalTvTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = MinimalDarkColorScheme,
-        typography = MinimalTypography,
-        content = content
-    )
+fun MinimalTvTheme(
+    forceReducedMotion: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val systemReduced = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    CompositionLocalProvider(LocalReducedMotion provides (forceReducedMotion || systemReduced)) {
+        MaterialTheme(
+            colorScheme = MinimalDarkColorScheme,
+            typography = MinimalTypography,
+            content = content
+        )
+    }
 }

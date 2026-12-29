@@ -122,6 +122,7 @@ data class LauncherPrefs(
     val unhiddenPackages: Set<String> = emptySet(),
     val showNativeRows: Boolean = true,
     val showTmdbRows: Boolean = true,
+    val reducedMotion: Boolean = false,
     val overlayEnabled: Boolean = false,
     val overlayCorner: OverlayCorner = OverlayCorner.TOP_END,
     val overlayShortcut: OverlayShortcut = OverlayShortcut.INFO_OR_HOLD_MUTE

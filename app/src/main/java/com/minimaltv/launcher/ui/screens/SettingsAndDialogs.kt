@@ -50,6 +50,7 @@ import com.minimaltv.launcher.data.model.OverlayCorner
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.data.system.SystemStatsProvider
 import com.minimaltv.launcher.ui.LauncherUiState
+import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -60,6 +61,7 @@ fun SettingsScreen(
     onRequestTvPermission: () -> Unit,
     onToggleNativeRows: (Boolean) -> Unit,
     onToggleTmdbRows: (Boolean) -> Unit,
+    onToggleReducedMotion: (Boolean) -> Unit,
     onRefreshNow: () -> Unit,
     onToggleOverlay: () -> Unit,
     onSelectOverlayCorner: (OverlayCorner) -> Unit,
@@ -191,6 +193,13 @@ fun SettingsScreen(
                 }
                 item {
                     SettingsActionButton(
+                        label = if (state.prefs.reducedMotion) "Movimiento reducido: ACTIVO" else "Movimiento reducido: NO",
+                        highlighted = state.prefs.reducedMotion,
+                        onClick = { onToggleReducedMotion(!state.prefs.reducedMotion) }
+                    )
+                }
+                item {
+                    SettingsActionButton(
                         label = "Actualizar catálogo",
                         highlighted = false,
                         onClick = onRefreshNow
@@ -301,6 +310,7 @@ private fun SettingsActionButton(
     highlighted: Boolean,
     onClick: () -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
@@ -310,7 +320,7 @@ private fun SettingsActionButton(
             contentColor = if (highlighted) Color.White else MinimalColors.TextPrimary,
             focusedContentColor = Color.White
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (reducedMotion) 1.0f else 1.04f),
         border = ClickableSurfaceDefaults.border(
             border = Border(
                 border = BorderStroke(1.dp, if (highlighted) MinimalColors.Accent else MinimalColors.BorderIdle),

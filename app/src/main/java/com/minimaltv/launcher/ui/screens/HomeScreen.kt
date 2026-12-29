@@ -42,6 +42,8 @@ import com.minimaltv.launcher.ui.components.HeroSpotlight
 import com.minimaltv.launcher.ui.components.NativeMediaCard
 import com.minimaltv.launcher.ui.components.SectionHeader
 import com.minimaltv.launcher.ui.components.TmdbPosterCard
+import com.minimaltv.launcher.ui.components.TvFocusRow
+import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
 import java.util.Locale
 
@@ -82,6 +84,7 @@ fun HomeScreen(
     }
     var focusedSpotlight by remember { mutableStateOf<HeroSpotlight?>(null) }
     val activeSpotlight = focusedSpotlight ?: defaultSpotlight
+    val reducedMotion = LocalReducedMotion.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -91,7 +94,10 @@ fun HomeScreen(
         // 0. Hero cinematográfico con backdrop RGB_565 (~450 KB) actualizado por la tarjeta enfocada
         if (activeSpotlight != null) {
             item(key = "hero_backdrop") {
-                HeroBackdropBanner(spotlight = activeSpotlight)
+                HeroBackdropBanner(
+                    spotlight = activeSpotlight,
+                    reducedMotion = reducedMotion
+                )
             }
         }
 
@@ -156,10 +162,7 @@ fun HomeScreen(
                         )
                     }
                 }
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
+                TvFocusRow { rowFirstFocus ->
                     itemsIndexed(
                         items = state.homeApps,
                         key = { _, app -> app.packageName }
@@ -174,7 +177,9 @@ fun HomeScreen(
                             onMoveRight = { onMoveApp(app, 1) },
                             onFinishReorder = onFinishReorder,
                             modifier = if (index == 0 && state.reorderingPackage == null) {
-                                Modifier.focusRequester(firstAppFocus)
+                                Modifier
+                                    .focusRequester(firstAppFocus)
+                                    .focusRequester(rowFirstFocus)
                             } else {
                                 Modifier
                             }
@@ -212,18 +217,16 @@ fun HomeScreen(
                         title = "Seguir viendo",
                         badge = "En progreso"
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(
+                    TvFocusRow { rowFirstFocus ->
+                        itemsIndexed(
                             items = state.watchNext,
-                            key = { "wn_${it.packageName}_${it.id}" }
-                        ) { item ->
+                            key = { _, it -> "wn_${it.packageName}_${it.id}" }
+                        ) { index, item ->
                             NativeMediaCard(
                                 item = item,
                                 onClick = { onOpenNativeItem(item) },
-                                onFocused = { focusedSpotlight = item.toHeroSpotlight() }
+                                onFocused = { focusedSpotlight = item.toHeroSpotlight() },
+                                modifier = if (index == 0) Modifier.focusRequester(rowFirstFocus) else Modifier
                             )
                         }
                     }
@@ -242,18 +245,16 @@ fun HomeScreen(
                         title = "Recomendado en ${row.appName}",
                         badge = "Incluido en tu suscripción · ${state.prefs.region}"
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(
+                    TvFocusRow { rowFirstFocus ->
+                        itemsIndexed(
                             items = row.items,
-                            key = { "${row.packageName}_${it.mediaType.name}_${it.id}" }
-                        ) { item ->
+                            key = { _, it -> "${row.packageName}_${it.mediaType.name}_${it.id}" }
+                        ) { index, item ->
                             TmdbPosterCard(
                                 item = item,
                                 onClick = { onOpenTmdbItem(item) },
-                                onFocused = { focusedSpotlight = item.toHeroSpotlight(row.appName) }
+                                onFocused = { focusedSpotlight = item.toHeroSpotlight(row.appName) },
+                                modifier = if (index == 0) Modifier.focusRequester(rowFirstFocus) else Modifier
                             )
                         }
                     }

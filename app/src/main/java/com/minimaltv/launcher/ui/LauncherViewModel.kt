@@ -514,6 +514,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsRepo.setShowTmdbRows(enabled) }
     }
 
+    fun setReducedMotion(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setReducedMotion(enabled) }
+    }
+
     fun toggleOverlay() {
         val canOverlay = Settings.canDrawOverlays(appContext)
         if (!canOverlay) {

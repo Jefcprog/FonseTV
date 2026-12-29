@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,11 +38,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,12 +71,39 @@ import com.minimaltv.launcher.data.model.AppItem
 import com.minimaltv.launcher.data.model.NativeRecommendation
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.ui.LauncherTab
+import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Fila horizontal TV con memoria de foco (focusRestorer) inspirada en tv-launcher y tvhome:
+ * al bajar a otra fila y volver a subir con el D-Pad, recupera exactamente la tarjeta enfocada
+ * previamente en vez de reiniciar al índice 0.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun TvFocusRow(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(16.dp),
+    content: LazyListScope.(firstItemFocusRequester: FocusRequester) -> Unit
+) {
+    val firstItemFocus = remember { FocusRequester() }
+    LazyRow(
+        contentPadding = contentPadding,
+        horizontalArrangement = horizontalArrangement,
+        modifier = modifier
+            .fillMaxWidth()
+            .focusRestorer { firstItemFocus }
+    ) {
+        content(firstItemFocus)
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TopNavBar(
     activeTab: LauncherTab,
@@ -93,10 +125,12 @@ fun TopNavBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Marca discreta + navegación principal
+        // Marca discreta + navegación principal con memoria de foco en la pestaña activa
+        val activeTabRequester = remember { FocusRequester() }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.focusRestorer { activeTabRequester }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -133,31 +167,36 @@ fun TopNavBar(
                 label = LauncherTab.HOME.label,
                 icon = Icons.Rounded.Home,
                 selected = activeTab == LauncherTab.HOME,
-                onClick = { onSelectTab(LauncherTab.HOME) }
+                onClick = { onSelectTab(LauncherTab.HOME) },
+                modifier = if (activeTab == LauncherTab.HOME) Modifier.focusRequester(activeTabRequester) else Modifier
             )
             NavPill(
                 label = LauncherTab.SEARCH.label,
                 icon = Icons.Rounded.Search,
                 selected = activeTab == LauncherTab.SEARCH,
-                onClick = { onSelectTab(LauncherTab.SEARCH) }
+                onClick = { onSelectTab(LauncherTab.SEARCH) },
+                modifier = if (activeTab == LauncherTab.SEARCH) Modifier.focusRequester(activeTabRequester) else Modifier
             )
             NavPill(
                 label = LauncherTab.APPS.label,
                 icon = Icons.Rounded.Apps,
                 selected = activeTab == LauncherTab.APPS,
-                onClick = { onSelectTab(LauncherTab.APPS) }
+                onClick = { onSelectTab(LauncherTab.APPS) },
+                modifier = if (activeTab == LauncherTab.APPS) Modifier.focusRequester(activeTabRequester) else Modifier
             )
             NavPill(
                 label = LauncherTab.INPUTS.label,
                 icon = Icons.Rounded.SettingsInputHdmi,
                 selected = activeTab == LauncherTab.INPUTS,
-                onClick = { onSelectTab(LauncherTab.INPUTS) }
+                onClick = { onSelectTab(LauncherTab.INPUTS) },
+                modifier = if (activeTab == LauncherTab.INPUTS) Modifier.focusRequester(activeTabRequester) else Modifier
             )
             NavPill(
                 label = LauncherTab.SETTINGS.label,
                 icon = Icons.Rounded.Tune,
                 selected = activeTab == LauncherTab.SETTINGS,
-                onClick = { onSelectTab(LauncherTab.SETTINGS) }
+                onClick = { onSelectTab(LauncherTab.SETTINGS) },
+                modifier = if (activeTab == LauncherTab.SETTINGS) Modifier.focusRequester(activeTabRequester) else Modifier
             )
         }
 
@@ -188,23 +227,27 @@ private fun NavPill(
     label: String,
     icon: ImageVector,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Surface(
         onClick = onClick,
+        modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) MinimalColors.SurfaceElevated else Color.Transparent,
+            // Referencia open-ui (Shots 1039538186): pestaña activa marcada claramente en rojo/blanco
+            containerColor = if (selected) MinimalColors.Accent.copy(alpha = 0.28f) else Color.Transparent,
             focusedContainerColor = MinimalColors.Accent,
-            contentColor = if (selected) MinimalColors.TextPrimary else MinimalColors.TextSecondary,
+            contentColor = if (selected) Color.White else MinimalColors.TextSecondary,
             focusedContentColor = Color.White
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (reducedMotion) 1.0f else 1.05f),
         border = ClickableSurfaceDefaults.border(
             border = Border(
                 border = BorderStroke(
-                    1.dp,
-                    if (selected) MinimalColors.Accent.copy(alpha = 0.5f) else MinimalColors.BorderIdle
+                    if (selected) 1.5.dp else 1.dp,
+                    if (selected) MinimalColors.Accent else MinimalColors.BorderIdle
                 ),
                 shape = RoundedCornerShape(999.dp)
             ),
@@ -279,6 +322,7 @@ fun AppTileCard(
 ) {
     var longPressConsumed by remember(app.packageName) { mutableStateOf(false) }
     val reorderFocusRequester = remember { FocusRequester() }
+    val reducedMotion = LocalReducedMotion.current
 
     LaunchedEffect(isBeingReordered) {
         if (isBeingReordered) {
@@ -367,7 +411,9 @@ fun AppTileCard(
             containerColor = MinimalColors.Surface,
             focusedContainerColor = MinimalColors.SurfaceElevated
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = if (isBeingReordered) 1.09f else 1.07f),
+        scale = ClickableSurfaceDefaults.scale(
+            focusedScale = if (reducedMotion) 1.0f else if (isBeingReordered) 1.09f else 1.07f
+        ),
         border = ClickableSurfaceDefaults.border(
             border = Border(
                 border = BorderStroke(
@@ -378,17 +424,21 @@ fun AppTileCard(
             ),
             focusedBorder = Border(
                 border = BorderStroke(
-                    if (isBeingReordered) 3.dp else 2.5.dp,
-                    if (isBeingReordered) Color.White else if (isEditMode) Color.White else MinimalColors.Accent
+                    if (isBeingReordered || reducedMotion) 3.dp else 2.5.dp,
+                    if (isBeingReordered || isEditMode || reducedMotion) Color.White else MinimalColors.Accent
                 ),
                 shape = RoundedCornerShape(14.dp)
             )
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(
-                elevationColor = MinimalColors.Accent.copy(alpha = if (isBeingReordered) 0.65f else 0.40f),
-                elevation = if (isBeingReordered) 14.dp else 10.dp
-            )
+            focusedGlow = if (reducedMotion) {
+                Glow.None
+            } else {
+                Glow(
+                    elevationColor = MinimalColors.Accent.copy(alpha = if (isBeingReordered) 0.65f else 0.40f),
+                    elevation = if (isBeingReordered) 14.dp else 10.dp
+                )
+            }
         )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -529,6 +579,7 @@ fun NativeMediaCard(
     modifier: Modifier = Modifier,
     onFocused: () -> Unit = {}
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Surface(
         onClick = onClick,
         modifier = modifier
@@ -540,22 +591,29 @@ fun NativeMediaCard(
             containerColor = MinimalColors.Surface,
             focusedContainerColor = MinimalColors.SurfaceElevated
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (reducedMotion) 1.0f else 1.05f),
         border = ClickableSurfaceDefaults.border(
             border = Border(
                 border = BorderStroke(1.dp, MinimalColors.BorderIdle),
                 shape = RoundedCornerShape(14.dp)
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.5.dp, MinimalColors.Accent),
+                border = BorderStroke(
+                    if (reducedMotion) 3.dp else 2.5.dp,
+                    if (reducedMotion) Color.White else MinimalColors.Accent
+                ),
                 shape = RoundedCornerShape(14.dp)
             )
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(
-                elevationColor = MinimalColors.Accent.copy(alpha = 0.30f),
-                elevation = 10.dp
-            )
+            focusedGlow = if (reducedMotion) {
+                Glow.None
+            } else {
+                Glow(
+                    elevationColor = MinimalColors.Accent.copy(alpha = 0.30f),
+                    elevation = 10.dp
+                )
+            }
         )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -657,6 +715,7 @@ fun TmdbPosterCard(
     showProviderBadge: Boolean = false,
     onFocused: () -> Unit = {}
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Surface(
         onClick = onClick,
         modifier = modifier
@@ -668,22 +727,29 @@ fun TmdbPosterCard(
             containerColor = MinimalColors.Surface,
             focusedContainerColor = MinimalColors.SurfaceElevated
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (reducedMotion) 1.0f else 1.06f),
         border = ClickableSurfaceDefaults.border(
             border = Border(
                 border = BorderStroke(1.dp, MinimalColors.BorderIdle),
                 shape = RoundedCornerShape(14.dp)
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.5.dp, MinimalColors.Accent),
+                border = BorderStroke(
+                    if (reducedMotion) 3.dp else 2.5.dp,
+                    if (reducedMotion) Color.White else MinimalColors.Accent
+                ),
                 shape = RoundedCornerShape(14.dp)
             )
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(
-                elevationColor = MinimalColors.Accent.copy(alpha = 0.35f),
-                elevation = 12.dp
-            )
+            focusedGlow = if (reducedMotion) {
+                Glow.None
+            } else {
+                Glow(
+                    elevationColor = MinimalColors.Accent.copy(alpha = 0.35f),
+                    elevation = 12.dp
+                )
+            }
         )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

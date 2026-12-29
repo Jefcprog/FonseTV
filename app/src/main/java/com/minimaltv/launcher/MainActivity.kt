@@ -9,6 +9,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +33,7 @@ import com.minimaltv.launcher.ui.screens.SearchScreen
 import com.minimaltv.launcher.ui.screens.SettingsScreen
 import com.minimaltv.launcher.ui.screens.TmdbConfigDialog
 import com.minimaltv.launcher.ui.screens.TmdbDetailDialog
+import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
 import com.minimaltv.launcher.ui.theme.MinimalTvTheme
 
@@ -73,7 +79,8 @@ class MainActivity : ComponentActivity() {
 
         val voiceAvailable = isVoiceSearchAvailable()
         setContent {
-            MinimalTvTheme {
+            val state by viewModel.uiState.collectAsState()
+            MinimalTvTheme(forceReducedMotion = state.prefs.reducedMotion) {
                 MinimalTvRoot(
                     viewModel = viewModel,
                     voiceAvailable = voiceAvailable,
@@ -126,65 +133,80 @@ private fun MinimalTvRoot(
             onOpenSystemSettings = viewModel::openSystemSettings
         )
 
-        Box(modifier = Modifier.weight(1f)) {
-            when (state.activeTab) {
-                LauncherTab.HOME -> HomeScreen(
-                    state = state,
-                    onLaunchApp = { viewModel.launchApp(it.packageName) },
-                    onOpenAppMenu = viewModel::openAppMenu,
-                    onToggleEditMode = viewModel::toggleEditMode,
-                    onMoveApp = { app, delta -> viewModel.moveApp(app.packageName, delta) },
-                    onFinishReorder = viewModel::finishReordering,
-                    onMediaPrevious = viewModel::skipMediaPrevious,
-                    onMediaPlayPause = viewModel::toggleMediaPlayPause,
-                    onMediaNext = viewModel::skipMediaNext,
-                    onOpenNowPlayingApp = viewModel::openNowPlayingApp,
-                    onOpenNativeItem = viewModel::openNativeRecommendation,
-                    onOpenTmdbItem = viewModel::openTmdbDetail,
-                    onOpenSettings = { viewModel.selectTab(LauncherTab.SETTINGS) },
-                    onRequestTvPermission = onRequestTvPermission
-                )
+        val reducedMotion = LocalReducedMotion.current
+        AnimatedContent(
+            targetState = state.activeTab,
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                } else {
+                    fadeIn(tween(150)) togetherWith fadeOut(tween(100))
+                }
+            },
+            label = "launcher_tab_transition",
+            modifier = Modifier.weight(1f)
+        ) { currentTab ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (currentTab) {
+                    LauncherTab.HOME -> HomeScreen(
+                        state = state,
+                        onLaunchApp = { viewModel.launchApp(it.packageName) },
+                        onOpenAppMenu = viewModel::openAppMenu,
+                        onToggleEditMode = viewModel::toggleEditMode,
+                        onMoveApp = { app, delta -> viewModel.moveApp(app.packageName, delta) },
+                        onFinishReorder = viewModel::finishReordering,
+                        onMediaPrevious = viewModel::skipMediaPrevious,
+                        onMediaPlayPause = viewModel::toggleMediaPlayPause,
+                        onMediaNext = viewModel::skipMediaNext,
+                        onOpenNowPlayingApp = viewModel::openNowPlayingApp,
+                        onOpenNativeItem = viewModel::openNativeRecommendation,
+                        onOpenTmdbItem = viewModel::openTmdbDetail,
+                        onOpenSettings = { viewModel.selectTab(LauncherTab.SETTINGS) },
+                        onRequestTvPermission = onRequestTvPermission
+                    )
 
-                LauncherTab.SEARCH -> SearchScreen(
-                    state = state,
-                    voiceAvailable = voiceAvailable,
-                    onQueryChange = viewModel::updateSearchQuery,
-                    onSubmitSearch = viewModel::submitUniversalSearch,
-                    onClearSearch = viewModel::clearSearch,
-                    onRequestVoiceSearch = onRequestVoiceSearch,
-                    onLaunchApp = { viewModel.launchApp(it.packageName) },
-                    onOpenAppMenu = viewModel::openAppMenu,
-                    onOpenTmdbItem = viewModel::openTmdbDetail
-                )
+                    LauncherTab.SEARCH -> SearchScreen(
+                        state = state,
+                        voiceAvailable = voiceAvailable,
+                        onQueryChange = viewModel::updateSearchQuery,
+                        onSubmitSearch = viewModel::submitUniversalSearch,
+                        onClearSearch = viewModel::clearSearch,
+                        onRequestVoiceSearch = onRequestVoiceSearch,
+                        onLaunchApp = { viewModel.launchApp(it.packageName) },
+                        onOpenAppMenu = viewModel::openAppMenu,
+                        onOpenTmdbItem = viewModel::openTmdbDetail
+                    )
 
-                LauncherTab.APPS -> AllAppsScreen(
-                    state = state,
-                    onLaunchApp = { viewModel.launchApp(it.packageName) },
-                    onOpenAppMenu = viewModel::openAppMenu,
-                    onToggleEditMode = viewModel::toggleEditMode,
-                    onMoveApp = { app, delta -> viewModel.moveApp(app.packageName, delta) },
-                    onFinishReorder = viewModel::finishReordering,
-                    onToggleShowHidden = viewModel::toggleShowHiddenInAppsTab
-                )
+                    LauncherTab.APPS -> AllAppsScreen(
+                        state = state,
+                        onLaunchApp = { viewModel.launchApp(it.packageName) },
+                        onOpenAppMenu = viewModel::openAppMenu,
+                        onToggleEditMode = viewModel::toggleEditMode,
+                        onMoveApp = { app, delta -> viewModel.moveApp(app.packageName, delta) },
+                        onFinishReorder = viewModel::finishReordering,
+                        onToggleShowHidden = viewModel::toggleShowHiddenInAppsTab
+                    )
 
-                LauncherTab.INPUTS -> InputsScreen(
-                    inputs = state.tvInputs,
-                    onSelectInput = { viewModel.switchToInput(it.id) },
-                    onOpenSystemSettings = viewModel::openSystemSettings
-                )
+                    LauncherTab.INPUTS -> InputsScreen(
+                        inputs = state.tvInputs,
+                        onSelectInput = { viewModel.switchToInput(it.id) },
+                        onOpenSystemSettings = viewModel::openSystemSettings
+                    )
 
-                LauncherTab.SETTINGS -> SettingsScreen(
-                    state = state,
-                    onRequestTvPermission = onRequestTvPermission,
-                    onToggleNativeRows = viewModel::setShowNativeRows,
-                    onToggleTmdbRows = viewModel::setShowTmdbRows,
-                    onRefreshNow = { viewModel.refreshAll(forceTmdb = true) },
-                    onToggleOverlay = viewModel::toggleOverlay,
-                    onSelectOverlayCorner = viewModel::selectOverlayCorner,
-                    onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
-                    onOpenAccessibilityPermission = viewModel::openAccessibilitySettings,
-                    onOpenTmdbConfig = viewModel::openTmdbConfigDialog
-                )
+                    LauncherTab.SETTINGS -> SettingsScreen(
+                        state = state,
+                        onRequestTvPermission = onRequestTvPermission,
+                        onToggleNativeRows = viewModel::setShowNativeRows,
+                        onToggleTmdbRows = viewModel::setShowTmdbRows,
+                        onToggleReducedMotion = viewModel::setReducedMotion,
+                        onRefreshNow = { viewModel.refreshAll(forceTmdb = true) },
+                        onToggleOverlay = viewModel::toggleOverlay,
+                        onSelectOverlayCorner = viewModel::selectOverlayCorner,
+                        onOpenOverlayPermission = viewModel::openOverlayPermissionSettings,
+                        onOpenAccessibilityPermission = viewModel::openAccessibilitySettings,
+                        onOpenTmdbConfig = viewModel::openTmdbConfigDialog
+                    )
+                }
             }
         }
     }
