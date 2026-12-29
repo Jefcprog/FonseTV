@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -59,6 +61,7 @@ import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.data.system.SleepTimerManager
 import com.minimaltv.launcher.data.system.SystemStatsProvider
+import com.minimaltv.launcher.data.tmdb.ProxyValidationResult
 import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
 import com.minimaltv.launcher.data.tmdb.TmdbFormSaveDecision
 import com.minimaltv.launcher.ui.LauncherUiState
@@ -221,9 +224,13 @@ fun SettingsScreen(
                     )
                 }
                 item {
+                    val savedProxyValid = state.prefs.tmdbProxyUrl.isNotBlank() &&
+                        TmdbEndpointValidator.validateProxyUrl(state.prefs.tmdbProxyUrl) is ProxyValidationResult.Valid
                     val tmdbStatus = when {
-                        state.prefs.tmdbMode == TmdbConnectionMode.PROXY && state.prefs.tmdbProxyUrl.isNotBlank() ->
+                        state.prefs.tmdbMode == TmdbConnectionMode.PROXY && savedProxyValid ->
                             "Proxy TMDB activo"
+                        state.prefs.tmdbMode == TmdbConnectionMode.PROXY && state.prefs.tmdbProxyUrl.isNotBlank() ->
+                            "Proxy TMDB inválido (corregir)"
                         state.prefs.tmdbMode == TmdbConnectionMode.DIRECT && state.prefs.hasCustomTmdbKey ->
                             "TMDB directo (clave propia)"
                         state.prefs.hasTmdbSource ->
@@ -233,7 +240,7 @@ fun SettingsScreen(
                     }
                     SettingsActionButton(
                         label = tmdbStatus,
-                        highlighted = state.prefs.hasTmdbSource,
+                        highlighted = if (state.prefs.tmdbMode == TmdbConnectionMode.PROXY) savedProxyValid else state.prefs.hasTmdbSource,
                         onClick = onOpenTmdbConfig
                     )
                 }
@@ -623,19 +630,23 @@ fun TmdbConfigDialog(
                 )
             }
 
-            val estado = when {
+            val savedProxyValid = currentProxyUrl.isNotBlank() &&
+                TmdbEndpointValidator.validateProxyUrl(currentProxyUrl) is ProxyValidationResult.Valid
+            val estadoPrevio = when {
+                currentMode == TmdbConnectionMode.PROXY && savedProxyValid ->
+                    "Configuración previa: Proxy propio · En pantalla: ${selectedMode.labelEs}"
                 currentMode == TmdbConnectionMode.PROXY && currentProxyUrl.isNotBlank() ->
-                    "Guardado: Proxy configurado · Modo activo en pantalla: ${selectedMode.labelEs}"
+                    "Configuración previa: Proxy inválido (corrige la URL) · En pantalla: ${selectedMode.labelEs}"
                 currentMode == TmdbConnectionMode.DIRECT && hasCustomKey ->
-                    "Guardado: Directo con clave propia (oculta) · Modo activo en pantalla: ${selectedMode.labelEs}"
+                    "Configuración previa: Directo con clave propia (oculta) · En pantalla: ${selectedMode.labelEs}"
                 hasAnySource ->
-                    "Guardado: Fuente activa · Modo activo en pantalla: ${selectedMode.labelEs}"
+                    "Configuración previa: Fuente activa · En pantalla: ${selectedMode.labelEs}"
                 else ->
-                    "Guardado: Sin configurar · Modo activo en pantalla: ${selectedMode.labelEs}"
+                    "Configuración previa: Sin configurar · En pantalla: ${selectedMode.labelEs}"
             }
             Text(
-                text = estado,
-                style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.Accent)
+                text = estadoPrevio,
+                style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.TextSecondary)
             )
 
             key(selectedMode) {
@@ -652,7 +663,11 @@ fun TmdbConfigDialog(
                                 validationError = null
                             },
                             placeholder = "https://tu-proxy-tmdb/3",
-                            masked = false
+                            masked = false,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Uri,
+                                autoCorrectEnabled = false
+                            )
                         )
                     }
                 } else {
@@ -675,10 +690,26 @@ fun TmdbConfigDialog(
             }
 
             if (!validationError.isNullOrBlank()) {
-                Text(
-                    text = validationError!!,
-                    style = MaterialTheme.typography.bodyMedium.copy(color = MinimalColors.Danger)
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MinimalColors.Danger.copy(alpha = 0.16f))
+                        .border(
+                            width = 1.5.dp,
+                            color = MinimalColors.Danger,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        text = "No guardado: ${validationError!!}",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = MinimalColors.Danger,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
             }
 
             LazyRow(
@@ -781,7 +812,8 @@ private fun TvDialogInputField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
-    masked: Boolean
+    masked: Boolean,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
@@ -810,6 +842,7 @@ private fun TvDialogInputField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
+            keyboardOptions = keyboardOptions,
             cursorBrush = SolidColor(MinimalColors.Accent),
             visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = TextStyle(

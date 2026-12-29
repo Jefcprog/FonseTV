@@ -66,10 +66,18 @@ object TmdbEndpointValidator {
         }
     }
 
+    private val EXPLICIT_HTTP_URL_REGEX = Regex("^(?i)https?://[^/\\\\?#\\s]+(?:[/#?][^\\\\\\s]*)?$")
+
     fun validateProxyUrl(raw: String): ProxyValidationResult {
-        val trimmed = raw.trim().trimEnd('/')
+        val trimmed = raw.trim()
         if (trimmed.isEmpty()) {
             return ProxyValidationResult.Invalid("Ingresa la URL de tu proxy TMDB (https://... o IP local).")
+        }
+
+        if (!EXPLICIT_HTTP_URL_REGEX.matches(trimmed)) {
+            return ProxyValidationResult.Invalid(
+                "URL de proxy inválida. Debe iniciar con https:// o http:// seguido del servidor (ej. https://servidor/3 o http://192.168.x.x:puerto/3)."
+            )
         }
 
         val parsed = trimmed.toHttpUrlOrNull()
@@ -88,13 +96,14 @@ object TmdbEndpointValidator {
             return ProxyValidationResult.Invalid("La URL del proxy debe incluir un dominio o IP válida.")
         }
 
+        val canonicalUrl = parsed.toString().trimEnd('/')
         val scheme = parsed.scheme.lowercase()
         if (scheme == "https") {
-            return ProxyValidationResult.Valid(trimmed)
+            return ProxyValidationResult.Valid(canonicalUrl)
         }
 
         if (scheme == "http" && isPrivateOrLocalHost(host)) {
-            return ProxyValidationResult.Valid(trimmed)
+            return ProxyValidationResult.Valid(canonicalUrl)
         }
 
         return ProxyValidationResult.Invalid(

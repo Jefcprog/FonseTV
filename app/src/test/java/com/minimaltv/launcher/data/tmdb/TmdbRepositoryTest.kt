@@ -139,7 +139,7 @@ class TmdbRepositoryTest {
 
     @Test
     fun validatorAcceptsHttpsAndLocalPrivateHttp() {
-        val httpsCheck = TmdbEndpointValidator.validateProxyUrl("https://mi-proxy.workers.dev/3/")
+        val httpsCheck = TmdbEndpointValidator.validateProxyUrl("https://MI-PROXY.workers.dev:443/3/")
         assertTrue(httpsCheck is ProxyValidationResult.Valid)
         assertEquals("https://mi-proxy.workers.dev/3", (httpsCheck as ProxyValidationResult.Valid).normalizedUrl)
 
@@ -147,8 +147,67 @@ class TmdbRepositoryTest {
         assertTrue(lanCheck is ProxyValidationResult.Valid)
         assertEquals("http://192.168.100.50:8787/3", (lanCheck as ProxyValidationResult.Valid).normalizedUrl)
 
+        val lanOneCheck = TmdbEndpointValidator.validateProxyUrl("http://192.168.100.90/1")
+        assertTrue(lanOneCheck is ProxyValidationResult.Valid)
+        assertEquals("http://192.168.100.90/1", (lanOneCheck as ProxyValidationResult.Valid).normalizedUrl)
+
+        val lanCanonicalCheck = TmdbEndpointValidator.validateProxyUrl("HTTP://192.168.100.90:80/1/")
+        assertTrue(lanCanonicalCheck is ProxyValidationResult.Valid)
+        assertEquals("http://192.168.100.90/1", (lanCanonicalCheck as ProxyValidationResult.Valid).normalizedUrl)
+
         val loopbackCheck = TmdbEndpointValidator.validateProxyUrl("http://127.0.0.1:8080/3")
         assertTrue(loopbackCheck is ProxyValidationResult.Valid)
+        assertEquals("http://127.0.0.1:8080/3", (loopbackCheck as ProxyValidationResult.Valid).normalizedUrl)
+    }
+
+    @Test
+    fun validatorRejectsMalformedSchemeSeparatorsAndNonPrivateHttp() {
+        val rejectedInputs = listOf(
+            "http://192.169.100.90/1",
+            "http:192.169.100.90/1",
+            "http://192.169.100.90/3",
+            "http:192.168.100.90/1",
+            "http:/192.168.100.90/1",
+            "http:///192.168.100.90/1",
+            "http:\\192.168.100.90/1",
+            "http:\\\\192.168.100.90/1",
+            "http:/\\192.168.100.90/1",
+            "http:\\/192.168.100.90/1",
+            "http://\\192.168.100.90/1",
+            "http://192.168.100.90\\1",
+            "https:mi-proxy.workers.dev/3",
+            "https:///mi-proxy.workers.dev/3",
+            "http://",
+            "https://",
+            "http:///"
+        )
+
+        for (bad in rejectedInputs) {
+            assertTrue(
+                "validateProxyUrl debe rechazar '$bad'",
+                TmdbEndpointValidator.validateProxyUrl(bad) is ProxyValidationResult.Invalid
+            )
+            assertTrue(
+                "evaluateFormSubmission(PROXY) debe rechazar '$bad'",
+                TmdbEndpointValidator.evaluateFormSubmission(
+                    selectedMode = TmdbConnectionMode.PROXY,
+                    proxyInput = bad,
+                    apiKeyInput = dummyV3Key,
+                    hasExistingDirectKey = true
+                ) is TmdbFormSaveDecision.ValidationError
+            )
+        }
+
+        // Control privado RFC 1918 válido en formulario PROXY
+        assertEquals(
+            TmdbFormSaveDecision.SaveProxy("http://192.168.100.90/1"),
+            TmdbEndpointValidator.evaluateFormSubmission(
+                selectedMode = TmdbConnectionMode.PROXY,
+                proxyInput = "http://192.168.100.90/1",
+                apiKeyInput = dummyV3Key,
+                hasExistingDirectKey = true
+            )
+        )
     }
 
     @Test
@@ -203,12 +262,19 @@ class TmdbRepositoryTest {
 
     @Test
     fun resolveInitialModeRespectsExplicitProxyAndValidatesLegacyFallback() {
-        // Modo explícito PROXY guardado: debe conservarse incluso si la URL es inválida o vacía
+        // Modo explícito PROXY guardado: debe conservarse incluso si la URL es inválida (incluyendo URL heredada sin //) o vacía
         assertEquals(
             TmdbConnectionMode.PROXY,
             TmdbEndpointValidator.resolveInitialMode(
                 savedModeRaw = "PROXY",
                 effectiveProxy = "http://viejo-invalido.com/3"
+            )
+        )
+        assertEquals(
+            TmdbConnectionMode.PROXY,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = "PROXY",
+                effectiveProxy = "http:192.168.100.90/1"
             )
         )
         assertEquals(
@@ -239,6 +305,13 @@ class TmdbRepositoryTest {
             TmdbEndpointValidator.resolveInitialMode(
                 savedModeRaw = null,
                 effectiveProxy = "http://viejo-invalido.com/3"
+            )
+        )
+        assertEquals(
+            TmdbConnectionMode.DIRECT,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = null,
+                effectiveProxy = "http:192.168.100.90/1"
             )
         )
         assertEquals(
@@ -345,6 +418,10 @@ class TmdbRepositoryTest {
                 "",
                 "   ",
                 "http://public-proxy.example.com/3",
+                "http://192.169.100.90/1",
+                "http:192.169.100.90/1",
+                "http:192.168.100.90/1",
+                "http:///192.168.100.90/1",
                 "ftp://192.168.100.5/3",
                 "https://user:pass@proxy.example.com/3",
                 "https://proxy.example.com/3?api_key=leak",
