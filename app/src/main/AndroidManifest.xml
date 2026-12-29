@@ -62,11 +62,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Receptor opcional para configurar clave TMDB y país por ADB sin teclear con el mando -->
+        <!-- Receptor para configurar país/idioma/proxy en builds debug (en release siempre exported=false) -->
         <receiver
             android:name=".data.prefs.AdbConfigReceiver"
-            android:exported="true"
-            tools:ignore="ExportedReceiver">
+            android:exported="false">
             <intent-filter>
                 <action android:name="com.minimaltv.launcher.ACTION_CONFIGURE" />
             </intent-filter>

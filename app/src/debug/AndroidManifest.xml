@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Solo en builds debug se permite configurar Fonse TV mediante broadcast ADB -->
+        <receiver
+            android:name=".data.prefs.AdbConfigReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver"
+            tools:replace="android:exported" />
+    </application>
+
+</manifest>

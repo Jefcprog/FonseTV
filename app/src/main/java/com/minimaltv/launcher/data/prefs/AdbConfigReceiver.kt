@@ -8,9 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Permite configurar MinimalTV directamente desde la PC usando ADB sin escribir con el mando:
+ * Permite configurar Fonse TV desde la PC usando ADB en builds debug sin escribir con el mando
+ * (en builds release este receiver tiene android:exported="false" por seguridad):
  * adb shell am broadcast -a com.minimaltv.launcher.ACTION_CONFIGURE \
- *     --es tmdb_api_key "TU_CLAVE" --es region "CO" --es language "es-MX"
+ *     --es tmdb_api_key "TU_CLAVE" --es region "EC" --es language "es-MX"
  */
 class AdbConfigReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
