@@ -2,6 +2,7 @@ package com.minimaltv.launcher.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -54,8 +59,8 @@ import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.data.system.SleepTimerManager
 import com.minimaltv.launcher.data.system.SystemStatsProvider
-import com.minimaltv.launcher.data.tmdb.ProxyValidationResult
 import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
+import com.minimaltv.launcher.data.tmdb.TmdbFormSaveDecision
 import com.minimaltv.launcher.ui.LauncherUiState
 import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
@@ -552,7 +557,8 @@ fun TmdbConfigDialog(
     currentProxyUrl: String,
     hasCustomKey: Boolean,
     hasAnySource: Boolean,
-    onSave: (mode: TmdbConnectionMode, proxyUrl: String, newApiKey: String) -> Unit,
+    onSaveDirect: (newApiKey: String) -> Unit,
+    onSaveProxy: (validatedProxyUrl: String) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -560,6 +566,14 @@ fun TmdbConfigDialog(
     var proxyInput by remember(currentProxyUrl) { mutableStateOf(currentProxyUrl) }
     var apiKeyInput by remember { mutableStateOf("") }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    val directModeFocus = remember { FocusRequester() }
+    val proxyModeFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        val target = if (selectedMode == TmdbConnectionMode.PROXY) proxyModeFocus else directModeFocus
+        runCatching { target.requestFocus() }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -575,72 +589,88 @@ fun TmdbConfigDialog(
                 style = MaterialTheme.typography.titleLarge
             )
             Text(
-                text = "Elige conexión directa con tu propia clave TMDB o conexión mediante proxy propio. En modo Proxy jamás se reenvía ninguna clave TMDB.",
+                text = "Pulsa OK sobre el modo que deseas usar. En modo Proxy jamás se reenvía tu clave TMDB.",
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            LazyRow(
+            Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                items(TmdbConnectionMode.entries, key = { it.name }) { mode ->
-                    SettingsActionButton(
-                        label = mode.labelEs,
-                        highlighted = selectedMode == mode,
-                        onClick = {
-                            selectedMode = mode
-                            validationError = null
-                        }
-                    )
-                }
+                ModeSelectorButton(
+                    label = TmdbConnectionMode.DIRECT.labelEs,
+                    selected = selectedMode == TmdbConnectionMode.DIRECT,
+                    onClick = {
+                        selectedMode = TmdbConnectionMode.DIRECT
+                        validationError = null
+                        runCatching { directModeFocus.requestFocus() }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(directModeFocus)
+                )
+                ModeSelectorButton(
+                    label = TmdbConnectionMode.PROXY.labelEs,
+                    selected = selectedMode == TmdbConnectionMode.PROXY,
+                    onClick = {
+                        selectedMode = TmdbConnectionMode.PROXY
+                        validationError = null
+                        runCatching { proxyModeFocus.requestFocus() }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(proxyModeFocus)
+                )
             }
 
             val estado = when {
                 currentMode == TmdbConnectionMode.PROXY && currentProxyUrl.isNotBlank() ->
-                    "Estado actual: Proxy configurado (sin envío de clave TMDB)"
+                    "Guardado: Proxy configurado · Modo activo en pantalla: ${selectedMode.labelEs}"
                 currentMode == TmdbConnectionMode.DIRECT && hasCustomKey ->
-                    "Estado actual: Conexión directa con clave propia guardada (oculta)"
+                    "Guardado: Directo con clave propia (oculta) · Modo activo en pantalla: ${selectedMode.labelEs}"
                 hasAnySource ->
-                    "Estado actual: Fuente activa"
+                    "Guardado: Fuente activa · Modo activo en pantalla: ${selectedMode.labelEs}"
                 else ->
-                    "Estado actual: Sin configurar (la búsqueda de apps locales sigue funcionando)"
+                    "Guardado: Sin configurar · Modo activo en pantalla: ${selectedMode.labelEs}"
             }
             Text(
                 text = estado,
                 style = MaterialTheme.typography.labelMedium.copy(color = MinimalColors.Accent)
             )
 
-            if (selectedMode == TmdbConnectionMode.PROXY) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "URL base del Proxy TMDB (https://... o IP local http://192.168.x.x:puerto/3)",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    TvDialogInputField(
-                        value = proxyInput,
-                        onValueChange = {
-                            proxyInput = it
-                            validationError = null
-                        },
-                        placeholder = "https://tu-proxy-tmdb/3",
-                        masked = false
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Clave API propia de TMDB (solo se envía a api.themoviedb.org; nunca se muestra en claro)",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    TvDialogInputField(
-                        value = apiKeyInput,
-                        onValueChange = {
-                            apiKeyInput = it
-                            validationError = null
-                        },
-                        placeholder = if (hasCustomKey) "•••••••••••••••• (guardada)" else "Pega tu clave TMDB v3 o Bearer",
-                        masked = true
-                    )
+            key(selectedMode) {
+                if (selectedMode == TmdbConnectionMode.PROXY) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "URL base del Proxy TMDB (https://... o IP local http://192.168.x.x:puerto/3)",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        TvDialogInputField(
+                            value = proxyInput,
+                            onValueChange = {
+                                proxyInput = it
+                                validationError = null
+                            },
+                            placeholder = "https://tu-proxy-tmdb/3",
+                            masked = false
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Clave API o token propio de TMDB (destino oficial TMDB; nunca se muestra en claro)",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        TvDialogInputField(
+                            value = apiKeyInput,
+                            onValueChange = {
+                                apiKeyInput = it
+                                validationError = null
+                            },
+                            placeholder = if (hasCustomKey) "•••••••••••••••• (guardada)" else "Pega tu clave TMDB v3 o Bearer",
+                            masked = true
+                        )
+                    }
                 }
             }
 
@@ -660,23 +690,23 @@ fun TmdbConfigDialog(
                         label = "Guardar",
                         highlighted = true,
                         onClick = {
-                            when (selectedMode) {
-                                TmdbConnectionMode.PROXY -> {
-                                    when (val check = TmdbEndpointValidator.validateProxyUrl(proxyInput)) {
-                                        is ProxyValidationResult.Invalid -> validationError = check.errorMessage
-                                        is ProxyValidationResult.Valid -> {
-                                            validationError = null
-                                            onSave(TmdbConnectionMode.PROXY, check.normalizedUrl, "")
-                                        }
-                                    }
+                            when (
+                                val decision = TmdbEndpointValidator.evaluateFormSubmission(
+                                    selectedMode = selectedMode,
+                                    proxyInput = proxyInput,
+                                    apiKeyInput = apiKeyInput,
+                                    hasExistingDirectKey = hasCustomKey
+                                )
+                            ) {
+                                is TmdbFormSaveDecision.ValidationError ->
+                                    validationError = decision.message
+                                is TmdbFormSaveDecision.SaveDirect -> {
+                                    validationError = null
+                                    onSaveDirect(decision.newApiKey)
                                 }
-                                TmdbConnectionMode.DIRECT -> {
-                                    if (apiKeyInput.isBlank() && !hasCustomKey) {
-                                        validationError = "Ingresa tu clave API de TMDB o cambia a modo Proxy."
-                                    } else {
-                                        validationError = null
-                                        onSave(TmdbConnectionMode.DIRECT, currentProxyUrl, apiKeyInput)
-                                    }
+                                is TmdbFormSaveDecision.SaveProxy -> {
+                                    validationError = null
+                                    onSaveProxy(decision.normalizedProxyUrl)
                                 }
                             }
                         }
@@ -704,6 +734,49 @@ fun TmdbConfigDialog(
 }
 
 @Composable
+private fun ModeSelectorButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val reducedMotion = LocalReducedMotion.current
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) MinimalColors.Accent.copy(alpha = 0.28f) else MinimalColors.SurfaceElevated,
+            focusedContainerColor = if (selected) MinimalColors.Accent else MinimalColors.SurfaceElevated,
+            contentColor = if (selected) Color.White else MinimalColors.TextSecondary,
+            focusedContentColor = Color.White
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (reducedMotion) 1.0f else 1.03f),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(
+                    if (selected) 1.5.dp else 1.dp,
+                    if (selected) MinimalColors.Accent else MinimalColors.BorderIdle
+                ),
+                shape = RoundedCornerShape(10.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(10.dp)
+            )
+        )
+    ) {
+        Text(
+            text = if (selected) "◉ $label" else "○ $label",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
 private fun TvDialogInputField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -711,11 +784,17 @@ private fun TvDialogInputField(
     masked: Boolean
 ) {
     var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .background(MinimalColors.SurfaceElevated)
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = if (focused) Color.White else MinimalColors.BorderIdle,
+                shape = shape
+            )
             .onFocusChanged { focused = it.hasFocus }
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {

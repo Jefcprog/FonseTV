@@ -490,24 +490,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsRepo.updateTmdbProxyUrl(proxyUrl) }
     }
 
-    fun saveTmdbSource(mode: TmdbConnectionMode, proxyUrl: String, newApiKey: String) {
+    fun saveTmdbDirect(newApiKey: String) {
         viewModelScope.launch {
-            when (mode) {
-                TmdbConnectionMode.PROXY -> {
-                    val validated = TmdbEndpointValidator.validateProxyUrl(proxyUrl)
-                    if (validated is ProxyValidationResult.Valid) {
-                        prefsRepo.updateTmdbProxyUrl(validated.normalizedUrl)
-                        prefsRepo.updateTmdbMode(TmdbConnectionMode.PROXY)
-                        dismissTmdbConfigDialog()
-                    }
-                }
-                TmdbConnectionMode.DIRECT -> {
-                    if (newApiKey.isNotBlank()) {
-                        prefsRepo.updateTmdbApiKey(newApiKey)
-                    }
-                    prefsRepo.updateTmdbMode(TmdbConnectionMode.DIRECT)
-                    dismissTmdbConfigDialog()
-                }
+            val trimmed = newApiKey.trim()
+            if (trimmed.isNotEmpty()) {
+                prefsRepo.updateTmdbApiKey(trimmed)
+            }
+            prefsRepo.updateTmdbMode(TmdbConnectionMode.DIRECT)
+            dismissTmdbConfigDialog()
+        }
+    }
+
+    fun saveTmdbProxy(proxyUrl: String) {
+        viewModelScope.launch {
+            val validated = TmdbEndpointValidator.validateProxyUrl(proxyUrl)
+            if (validated is ProxyValidationResult.Valid) {
+                prefsRepo.updateTmdbProxyUrl(validated.normalizedUrl)
+                prefsRepo.updateTmdbMode(TmdbConnectionMode.PROXY)
+                dismissTmdbConfigDialog()
             }
         }
     }

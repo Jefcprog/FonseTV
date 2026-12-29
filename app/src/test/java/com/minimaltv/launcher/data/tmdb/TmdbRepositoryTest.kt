@@ -152,6 +152,105 @@ class TmdbRepositoryTest {
     }
 
     @Test
+    fun directModeFormSaveIgnoresOldOrInvalidProxyUrl() {
+        // Caso 1: clave nueva ficticia + URL de proxy antigua inválida -> debe guardar en DIRECT sin error
+        val withNewKey = TmdbEndpointValidator.evaluateFormSubmission(
+            selectedMode = TmdbConnectionMode.DIRECT,
+            proxyInput = "http://proxy-antiguo-invalido.com/3",
+            apiKeyInput = "  $dummyV3Key  ",
+            hasExistingDirectKey = false
+        )
+        assertEquals(TmdbFormSaveDecision.SaveDirect(dummyV3Key), withNewKey)
+
+        // Caso 2: clave ya guardada + campo vacío + URL de proxy inválida -> debe permitir volver a DIRECT
+        val keepingExistingKey = TmdbEndpointValidator.evaluateFormSubmission(
+            selectedMode = TmdbConnectionMode.DIRECT,
+            proxyInput = "no-es-una-url",
+            apiKeyInput = "",
+            hasExistingDirectKey = true
+        )
+        assertEquals(TmdbFormSaveDecision.SaveDirect(""), keepingExistingKey)
+
+        // Caso 3: sin clave nueva ni guardada -> error pidiendo clave (nunca pide URL)
+        val missingKey = TmdbEndpointValidator.evaluateFormSubmission(
+            selectedMode = TmdbConnectionMode.DIRECT,
+            proxyInput = "https://proxy-valido.example.com/3",
+            apiKeyInput = "   ",
+            hasExistingDirectKey = false
+        )
+        assertTrue(missingKey is TmdbFormSaveDecision.ValidationError)
+        assertFalse((missingKey as TmdbFormSaveDecision.ValidationError).message.contains("URL", ignoreCase = true))
+    }
+
+    @Test
+    fun proxyModeFormSaveValidatesUrlAndIgnoresDirectKey() {
+        val valid = TmdbEndpointValidator.evaluateFormSubmission(
+            selectedMode = TmdbConnectionMode.PROXY,
+            proxyInput = "https://mi-proxy.workers.dev/3/",
+            apiKeyInput = dummyV3Key,
+            hasExistingDirectKey = true
+        )
+        assertEquals(TmdbFormSaveDecision.SaveProxy("https://mi-proxy.workers.dev/3"), valid)
+
+        val invalid = TmdbEndpointValidator.evaluateFormSubmission(
+            selectedMode = TmdbConnectionMode.PROXY,
+            proxyInput = "http://publico-sin-tls.example.com/3",
+            apiKeyInput = dummyV3Key,
+            hasExistingDirectKey = true
+        )
+        assertTrue(invalid is TmdbFormSaveDecision.ValidationError)
+    }
+
+    @Test
+    fun resolveInitialModeRespectsExplicitProxyAndValidatesLegacyFallback() {
+        // Modo explícito PROXY guardado: debe conservarse incluso si la URL es inválida o vacía
+        assertEquals(
+            TmdbConnectionMode.PROXY,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = "PROXY",
+                effectiveProxy = "http://viejo-invalido.com/3"
+            )
+        )
+        assertEquals(
+            TmdbConnectionMode.PROXY,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = "PROXY",
+                effectiveProxy = ""
+            )
+        )
+        // Modo explícito DIRECT guardado: debe conservarse aunque exista URL de proxy válida
+        assertEquals(
+            TmdbConnectionMode.DIRECT,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = "DIRECT",
+                effectiveProxy = "https://mi-proxy.workers.dev/3"
+            )
+        )
+        // Sin modo guardado (heredado): URL válida -> PROXY; URL inválida o vacía -> DIRECT
+        assertEquals(
+            TmdbConnectionMode.PROXY,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = null,
+                effectiveProxy = "https://mi-proxy.workers.dev/3"
+            )
+        )
+        assertEquals(
+            TmdbConnectionMode.DIRECT,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = null,
+                effectiveProxy = "http://viejo-invalido.com/3"
+            )
+        )
+        assertEquals(
+            TmdbConnectionMode.DIRECT,
+            TmdbEndpointValidator.resolveInitialMode(
+                savedModeRaw = null,
+                effectiveProxy = ""
+            )
+        )
+    }
+
+    @Test
     fun proxyModeNeverForwardsTmdbKeyInUrlOrHeadersEvenWhenDirectKeyExists() = runTest {
         val directServer = MockWebServer()
         val proxyServer = MockWebServer()

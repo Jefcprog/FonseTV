@@ -239,7 +239,8 @@ private fun MinimalTvRoot(
             currentProxyUrl = state.prefs.tmdbProxyUrl,
             hasCustomKey = state.prefs.hasCustomTmdbKey,
             hasAnySource = state.prefs.hasTmdbSource,
-            onSave = viewModel::saveTmdbSource,
+            onSaveDirect = viewModel::saveTmdbDirect,
+            onSaveProxy = viewModel::saveTmdbProxy,
             onClear = viewModel::clearCustomTmdbCredentials,
             onDismiss = viewModel::dismissTmdbConfigDialog
         )

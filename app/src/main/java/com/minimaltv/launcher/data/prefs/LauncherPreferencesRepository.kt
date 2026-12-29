@@ -16,6 +16,7 @@ import com.minimaltv.launcher.data.model.OverlayShortcut
 import com.minimaltv.launcher.data.model.RemapAction
 import com.minimaltv.launcher.data.model.RemappableButton
 import com.minimaltv.launcher.data.model.TmdbConnectionMode
+import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -50,13 +51,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val savedProxy = prefs[Keys.TMDB_PROXY_URL].orEmpty().trim()
         val effectiveProxy = if (savedProxy.isNotBlank()) savedProxy else BuildConfig.DEFAULT_TMDB_PROXY_URL
         val savedModeRaw = prefs[Keys.TMDB_MODE]
-        val effectiveMode = if (!savedModeRaw.isNullOrBlank()) {
-            runCatching { TmdbConnectionMode.valueOf(savedModeRaw) }.getOrDefault(TmdbConnectionMode.DIRECT)
-        } else if (effectiveProxy.isNotBlank()) {
-            TmdbConnectionMode.PROXY
-        } else {
-            TmdbConnectionMode.DIRECT
-        }
+        val effectiveMode = TmdbEndpointValidator.resolveInitialMode(savedModeRaw, effectiveProxy)
         val pinnedRaw = prefs[Keys.PINNED_PACKAGES].orEmpty()
         val pinnedList = pinnedRaw
             .split(",")

@@ -1,6 +1,7 @@
 package com.minimaltv.launcher.data.tmdb
 
 import com.minimaltv.launcher.data.model.AppItem
+import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 sealed class ProxyValidationResult {
@@ -8,14 +9,62 @@ sealed class ProxyValidationResult {
     data class Invalid(val errorMessage: String) : ProxyValidationResult()
 }
 
+sealed class TmdbFormSaveDecision {
+    data class SaveDirect(val newApiKey: String) : TmdbFormSaveDecision()
+    data class SaveProxy(val normalizedProxyUrl: String) : TmdbFormSaveDecision()
+    data class ValidationError(val message: String) : TmdbFormSaveDecision()
+}
+
 /**
- * Validación estricta de URLs de proxy TMDB y filtro local de aplicaciones (offline).
+ * Validación estricta de URLs de proxy TMDB, evaluación desacoplada del formulario
+ * (Directo vs. Proxy) y filtro local de aplicaciones (offline).
  * Reglas de seguridad:
  *  - Acepta HTTPS público o privado, o HTTP únicamente hacia hosts locales (localhost / RFC1918).
  *  - Rechaza credenciales embebidas en la URL (userinfo), query strings y fragmentos.
  *  - Nunca realiza fallback silencioso a api.themoviedb.org ante una URL inválida.
+ *  - En modo Directo ignora por completo cualquier URL de proxy previa o inválida.
  */
 object TmdbEndpointValidator {
+
+    fun resolveInitialMode(savedModeRaw: String?, effectiveProxy: String): TmdbConnectionMode {
+        if (!savedModeRaw.isNullOrBlank()) {
+            return runCatching { TmdbConnectionMode.valueOf(savedModeRaw) }
+                .getOrDefault(TmdbConnectionMode.DIRECT)
+        }
+        return if (validateProxyUrl(effectiveProxy) is ProxyValidationResult.Valid) {
+            TmdbConnectionMode.PROXY
+        } else {
+            TmdbConnectionMode.DIRECT
+        }
+    }
+
+    fun evaluateFormSubmission(
+        selectedMode: TmdbConnectionMode,
+        proxyInput: String,
+        apiKeyInput: String,
+        hasExistingDirectKey: Boolean
+    ): TmdbFormSaveDecision {
+        return when (selectedMode) {
+            TmdbConnectionMode.DIRECT -> {
+                val trimmedKey = apiKeyInput.trim()
+                if (trimmedKey.isEmpty() && !hasExistingDirectKey) {
+                    TmdbFormSaveDecision.ValidationError(
+                        "Ingresa tu clave API de TMDB o cambia a modo Proxy propio."
+                    )
+                } else {
+                    TmdbFormSaveDecision.SaveDirect(newApiKey = trimmedKey)
+                }
+            }
+            TmdbConnectionMode.PROXY -> {
+                when (val check = validateProxyUrl(proxyInput)) {
+                    is ProxyValidationResult.Invalid ->
+                        TmdbFormSaveDecision.ValidationError(check.errorMessage)
+                    is ProxyValidationResult.Valid ->
+                        TmdbFormSaveDecision.SaveProxy(normalizedProxyUrl = check.normalizedUrl)
+                }
+            }
+        }
+    }
 
     fun validateProxyUrl(raw: String): ProxyValidationResult {
         val trimmed = raw.trim().trimEnd('/')
