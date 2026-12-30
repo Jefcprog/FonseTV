@@ -77,8 +77,40 @@ data class LauncherUiState(
     val systemStats: SystemStatsSnapshot = SystemStatsSnapshot(),
     val canDrawOverlays: Boolean = false,
     val isRemoteShortcutActive: Boolean = false,
-    val nowPlaying: NowPlayingState = NowPlayingState()
+    val nowPlaying: NowPlayingState = NowPlayingState(),
+    val homeResetNonce: Int = 0,
+    val handledHomeResetNonce: Int = 0,
+    val initialHomeFocusApplied: Boolean = false
 )
+
+internal fun resetStateForHome(state: LauncherUiState): LauncherUiState = state.copy(
+    activeTab = LauncherTab.HOME,
+    showTmdbConfigDialog = false,
+    selectedTmdbItem = null,
+    selectedAppForMenu = null,
+    isEditMode = false,
+    reorderingPackage = null,
+    homeResetNonce = state.homeResetNonce + 1
+)
+
+internal fun hasPendingHomeReset(state: LauncherUiState): Boolean =
+    state.homeResetNonce > state.handledHomeResetNonce
+
+internal fun markHomeResetHandled(state: LauncherUiState, handledNonce: Int): LauncherUiState =
+    if (handledNonce > state.handledHomeResetNonce) {
+        state.copy(
+            handledHomeResetNonce = handledNonce,
+            initialHomeFocusApplied = true
+        )
+    } else {
+        state
+    }
+
+internal fun shouldApplyInitialHomeFocus(state: LauncherUiState): Boolean =
+    !state.initialHomeFocusApplied && state.homeApps.isNotEmpty()
+
+internal fun markInitialHomeFocusApplied(state: LauncherUiState): LauncherUiState =
+    if (!state.initialHomeFocusApplied) state.copy(initialHomeFocusApplied = true) else state
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -134,6 +166,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (tab == LauncherTab.SETTINGS) {
             refreshSystemStats()
         }
+    }
+
+    fun returnToHome() {
+        _uiState.update(::resetStateForHome)
+    }
+
+    fun markHomeResetHandled(handledNonce: Int) {
+        _uiState.update { markHomeResetHandled(it, handledNonce) }
+    }
+
+    fun markInitialHomeFocusApplied() {
+        _uiState.update(::markInitialHomeFocusApplied)
     }
 
     fun refreshSystemStats() {

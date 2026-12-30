@@ -108,7 +108,9 @@ fun TvFocusRow(
 fun TopNavBar(
     activeTab: LauncherTab,
     onSelectTab: (LauncherTab) -> Unit,
-    onOpenSystemSettings: () -> Unit
+    onOpenSystemSettings: () -> Unit,
+    homeTabFocusRequester: FocusRequester? = null,
+    onBarFocusGained: () -> Unit = {}
 ) {
     var timeText by remember { mutableStateOf(formatNow()) }
     LaunchedEffect(Unit) {
@@ -121,6 +123,7 @@ fun TopNavBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onFocusChanged { if (it.hasFocus) onBarFocusGained() }
             .padding(horizontal = 32.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -168,7 +171,9 @@ fun TopNavBar(
                 icon = Icons.Rounded.Home,
                 selected = activeTab == LauncherTab.HOME,
                 onClick = { onSelectTab(LauncherTab.HOME) },
-                modifier = if (activeTab == LauncherTab.HOME) Modifier.focusRequester(activeTabRequester) else Modifier
+                modifier = Modifier
+                    .let { if (activeTab == LauncherTab.HOME) it.focusRequester(activeTabRequester) else it }
+                    .let { if (homeTabFocusRequester != null) it.focusRequester(homeTabFocusRequester) else it }
             )
             NavPill(
                 label = LauncherTab.SEARCH.label,

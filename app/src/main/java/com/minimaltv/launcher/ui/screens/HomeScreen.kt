@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,10 +22,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -36,6 +39,8 @@ import com.minimaltv.launcher.data.model.AppItem
 import com.minimaltv.launcher.data.model.NativeRecommendation
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.ui.LauncherUiState
+import com.minimaltv.launcher.ui.hasPendingHomeReset
+import com.minimaltv.launcher.ui.shouldApplyInitialHomeFocus
 import com.minimaltv.launcher.ui.components.AppTileCard
 import com.minimaltv.launcher.ui.components.HeroBackdropBanner
 import com.minimaltv.launcher.ui.components.HeroSpotlight
@@ -50,6 +55,11 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     state: LauncherUiState,
+    pendingScrollToTopNonce: Int = 0,
+    onScrollToTopHandled: (Int) -> Unit = {},
+    onFocusTopNav: () -> Unit = {},
+    onHomeResetHandled: (Int) -> Unit = {},
+    onInitialHomeFocusApplied: () -> Unit = {},
     onLaunchApp: (AppItem) -> Unit,
     onOpenAppMenu: (AppItem) -> Unit,
     onToggleEditMode: () -> Unit,
@@ -64,10 +74,51 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onRequestTvPermission: () -> Unit
 ) {
+    val listState = rememberLazyListState()
     val firstAppFocus = remember { FocusRequester() }
-    LaunchedEffect(state.homeApps.isNotEmpty()) {
-        if (state.homeApps.isNotEmpty()) {
+    var firstAppHasFocus by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
+
+    LaunchedEffect(state.homeApps.isEmpty()) {
+        if (state.homeApps.isEmpty()) {
+            firstAppHasFocus = false
+        }
+    }
+
+    LaunchedEffect(state.homeApps.isNotEmpty(), state.initialHomeFocusApplied) {
+        if (shouldApplyInitialHomeFocus(state)) {
+            withFrameNanos { }
             runCatching { firstAppFocus.requestFocus() }
+            onInitialHomeFocusApplied()
+        }
+    }
+
+    LaunchedEffect(state.homeResetNonce, state.handledHomeResetNonce) {
+        if (hasPendingHomeReset(state)) {
+            val nonceToHandle = state.homeResetNonce
+            listState.scrollToItem(0)
+            withFrameNanos { }
+            if (state.homeApps.isNotEmpty()) {
+                runCatching { firstAppFocus.requestFocus() }
+                withFrameNanos { }
+            }
+            if (state.homeApps.isEmpty() || !firstAppHasFocus) {
+                onFocusTopNav()
+            }
+            onHomeResetHandled(nonceToHandle)
+        }
+    }
+
+    LaunchedEffect(pendingScrollToTopNonce) {
+        if (pendingScrollToTopNonce > 0) {
+            if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0) {
+                if (reducedMotion) {
+                    listState.scrollToItem(0)
+                } else {
+                    listState.animateScrollToItem(0)
+                }
+            }
+            onScrollToTopHandled(pendingScrollToTopNonce)
         }
     }
 
@@ -84,9 +135,9 @@ fun HomeScreen(
     }
     var focusedSpotlight by remember { mutableStateOf<HeroSpotlight?>(null) }
     val activeSpotlight = focusedSpotlight ?: defaultSpotlight
-    val reducedMotion = LocalReducedMotion.current
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 48.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -176,10 +227,18 @@ fun HomeScreen(
                             onMoveLeft = { onMoveApp(app, -1) },
                             onMoveRight = { onMoveApp(app, 1) },
                             onFinishReorder = onFinishReorder,
-                            modifier = if (index == 0 && state.reorderingPackage == null) {
+                            modifier = if (index == 0) {
                                 Modifier
-                                    .focusRequester(firstAppFocus)
-                                    .focusRequester(rowFirstFocus)
+                                    .onFocusChanged { firstAppHasFocus = it.hasFocus }
+                                    .let {
+                                        if (state.reorderingPackage == null) {
+                                            it
+                                                .focusRequester(firstAppFocus)
+                                                .focusRequester(rowFirstFocus)
+                                        } else {
+                                            it
+                                        }
+                                    }
                             } else {
                                 Modifier
                             }

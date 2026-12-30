@@ -19,9 +19,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import com.minimaltv.launcher.ui.LauncherTab
 import com.minimaltv.launcher.ui.LauncherViewModel
 import com.minimaltv.launcher.ui.components.TopNavBar
@@ -76,7 +82,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleIncomingTabIntent(intent)
+        handleIncomingIntent(intent, isNewIntent = false)
 
         val voiceAvailable = isVoiceSearchAvailable()
         setContent {
@@ -97,13 +103,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIncomingTabIntent(intent)
+        handleIncomingIntent(intent, isNewIntent = true)
     }
 
-    private fun handleIncomingTabIntent(intent: Intent?) {
-        val tabName = intent?.getStringExtra(EXTRA_OPEN_TAB) ?: return
-        val tab = runCatching { LauncherTab.valueOf(tabName) }.getOrNull() ?: return
-        viewModel.selectTab(tab)
+    private fun handleIncomingIntent(intent: Intent?, isNewIntent: Boolean) {
+        when (
+            val resolved = resolveIncomingIntentAction(
+                action = intent?.action,
+                categories = intent?.categories,
+                openTabExtra = intent?.getStringExtra(EXTRA_OPEN_TAB),
+                isNewIntent = isNewIntent
+            )
+        ) {
+            is IncomingIntentAction.OpenTab -> viewModel.selectTab(resolved.tab)
+            IncomingIntentAction.ReturnToHome -> viewModel.returnToHome()
+            IncomingIntentAction.Ignore -> Unit
+        }
     }
 
     override fun onResume() {
@@ -116,6 +131,74 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
     }
+}
+
+internal sealed class IncomingIntentAction {
+    data class OpenTab(val tab: LauncherTab) : IncomingIntentAction()
+    data object ReturnToHome : IncomingIntentAction()
+    data object Ignore : IncomingIntentAction()
+}
+
+internal fun resolveIncomingIntentAction(
+    action: String?,
+    categories: Set<String>?,
+    openTabExtra: String?,
+    isNewIntent: Boolean
+): IncomingIntentAction {
+    if (openTabExtra != null) {
+        val tab = runCatching { LauncherTab.valueOf(openTabExtra) }.getOrNull()
+        return if (tab != null) IncomingIntentAction.OpenTab(tab) else IncomingIntentAction.Ignore
+    }
+    val isHomeIntent = action == Intent.ACTION_MAIN &&
+        categories?.contains(Intent.CATEGORY_HOME) == true
+    return if (isNewIntent && isHomeIntent) {
+        IncomingIntentAction.ReturnToHome
+    } else {
+        IncomingIntentAction.Ignore
+    }
+}
+
+internal data class HomeTopBarScrollState(
+    val homeContentHadFocus: Boolean = false,
+    val scrollToTopNonce: Int = 0,
+    val handledScrollToTopNonce: Int = 0
+) {
+    val hasPendingScrollToTop: Boolean
+        get() = scrollToTopNonce > handledScrollToTopNonce
+
+    fun onContentFocusGained(contentTab: LauncherTab, activeTab: LauncherTab): HomeTopBarScrollState =
+        if (contentTab == LauncherTab.HOME && activeTab == LauncherTab.HOME) {
+            copy(homeContentHadFocus = true)
+        } else {
+            this
+        }
+
+    fun onTopBarFocusGained(activeTab: LauncherTab): HomeTopBarScrollState =
+        if (activeTab == LauncherTab.HOME && homeContentHadFocus) {
+            copy(
+                homeContentHadFocus = false,
+                scrollToTopNonce = scrollToTopNonce + 1
+            )
+        } else {
+            this
+        }
+
+    fun onScrollToTopHandled(handledNonce: Int): HomeTopBarScrollState =
+        if (handledNonce > handledScrollToTopNonce) {
+            copy(handledScrollToTopNonce = handledNonce)
+        } else {
+            this
+        }
+
+    fun onActiveTabChanged(activeTab: LauncherTab): HomeTopBarScrollState =
+        if (activeTab != LauncherTab.HOME) {
+            copy(
+                homeContentHadFocus = false,
+                handledScrollToTopNonce = scrollToTopNonce
+            )
+        } else {
+            this
+        }
 }
 
 @Composable
@@ -139,6 +222,13 @@ private fun MinimalTvRoot(
         }
     }
 
+    val topNavHomeFocus = remember { FocusRequester() }
+    var homeScrollState by remember { mutableStateOf(HomeTopBarScrollState()) }
+
+    LaunchedEffect(state.activeTab) {
+        homeScrollState = homeScrollState.onActiveTabChanged(state.activeTab)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -147,7 +237,11 @@ private fun MinimalTvRoot(
         TopNavBar(
             activeTab = state.activeTab,
             onSelectTab = viewModel::selectTab,
-            onOpenSystemSettings = viewModel::openSystemSettings
+            onOpenSystemSettings = viewModel::openSystemSettings,
+            homeTabFocusRequester = topNavHomeFocus,
+            onBarFocusGained = {
+                homeScrollState = homeScrollState.onTopBarFocusGained(state.activeTab)
+            }
         )
 
         val reducedMotion = LocalReducedMotion.current
@@ -163,10 +257,32 @@ private fun MinimalTvRoot(
             label = "launcher_tab_transition",
             modifier = Modifier.weight(1f)
         ) { currentTab ->
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onFocusChanged { focusState ->
+                        if (focusState.hasFocus) {
+                            homeScrollState = homeScrollState.onContentFocusGained(
+                                contentTab = currentTab,
+                                activeTab = state.activeTab
+                            )
+                        }
+                    }
+            ) {
                 when (currentTab) {
                     LauncherTab.HOME -> HomeScreen(
                         state = state,
+                        pendingScrollToTopNonce = if (homeScrollState.hasPendingScrollToTop) {
+                            homeScrollState.scrollToTopNonce
+                        } else {
+                            0
+                        },
+                        onScrollToTopHandled = { nonce ->
+                            homeScrollState = homeScrollState.onScrollToTopHandled(nonce)
+                        },
+                        onFocusTopNav = { runCatching { topNavHomeFocus.requestFocus() } },
+                        onHomeResetHandled = viewModel::markHomeResetHandled,
+                        onInitialHomeFocusApplied = viewModel::markInitialHomeFocusApplied,
                         onLaunchApp = { viewModel.launchApp(it.packageName) },
                         onOpenAppMenu = viewModel::openAppMenu,
                         onToggleEditMode = viewModel::toggleEditMode,
