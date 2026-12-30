@@ -29,8 +29,8 @@ android {
         // Compatible desde Android TV 9 (API 28) hasta Google TV Android 12/14+.
         minSdk = 28
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.1.1-rc3"
+        versionCode = 6
+        versionName = "1.1.1-rc4"
     }
 
     signingConfigs {

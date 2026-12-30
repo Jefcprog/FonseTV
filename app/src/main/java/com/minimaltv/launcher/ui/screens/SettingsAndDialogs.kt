@@ -55,11 +55,8 @@ import coil.compose.AsyncImage
 import com.minimaltv.launcher.data.model.AppItem
 import com.minimaltv.launcher.data.model.NightModeLevel
 import com.minimaltv.launcher.data.model.OverlayCorner
-import com.minimaltv.launcher.data.model.RemapAction
-import com.minimaltv.launcher.data.model.RemappableButton
 import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
-import com.minimaltv.launcher.data.system.SleepTimerManager
 import com.minimaltv.launcher.data.system.SystemStatsProvider
 import com.minimaltv.launcher.data.tmdb.ProxyValidationResult
 import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
@@ -78,8 +75,6 @@ fun SettingsScreen(
     onToggleTmdbRows: (Boolean) -> Unit,
     onToggleReducedMotion: (Boolean) -> Unit,
     onSelectNightMode: (NightModeLevel) -> Unit,
-    onSelectSleepTimer: (Int) -> Unit,
-    onCycleButtonRemap: (RemappableButton) -> Unit,
     onRefreshNow: () -> Unit,
     onToggleOverlay: () -> Unit,
     onSelectOverlayCorner: (OverlayCorner) -> Unit,
@@ -256,51 +251,18 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Modo Noche, Temporizador de apagado y Remapeo de botones del mando
-        val sleepTitle = if (state.sleepTimer.active) {
-            "Modo Noche, apagado automático (${state.sleepTimer.remainingMinutesRounded} min restantes) y botones del mando"
-        } else {
-            "Modo Noche, temporizador de apagado y remapeo de botones del mando"
-        }
-        SettingsCard(title = sleepTitle) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(NightModeLevel.entries, key = { "nm_${it.name}" }) { level ->
-                        SettingsActionButton(
-                            label = "Noche: ${level.labelEs}",
-                            highlighted = state.prefs.nightModeLevel == level && level != NightModeLevel.OFF,
-                            onClick = { onSelectNightMode(level) }
-                        )
-                    }
-                    items(SleepTimerManager.presetMinutes, key = { "st_$it" }) { mins ->
-                        val activeMatch = if (mins == 0) {
-                            !state.sleepTimer.active
-                        } else {
-                            state.sleepTimer.active && state.sleepTimer.totalMinutes == mins
-                        }
-                        SettingsActionButton(
-                            label = if (mins == 0) "Apagado: NO" else "Apagar en $mins min",
-                            highlighted = activeMatch && mins > 0,
-                            onClick = { onSelectSleepTimer(mins) }
-                        )
-                    }
-                }
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(RemappableButton.entries, key = { "rb_${it.name}" }) { btn ->
-                        val assigned = state.prefs.buttonRemaps[btn] ?: RemapAction.NONE
-                        SettingsActionButton(
-                            label = "${btn.labelEs}: ${assigned.labelEs}",
-                            highlighted = assigned != RemapAction.NONE,
-                            onClick = { onCycleButtonRemap(btn) }
-                        )
-                    }
+        // 3. Modo Noche
+        SettingsCard(title = "Modo Noche") {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(NightModeLevel.entries, key = { "nm_${it.name}" }) { level ->
+                    SettingsActionButton(
+                        label = "Noche: ${level.labelEs}",
+                        highlighted = state.prefs.nightModeLevel == level && level != NightModeLevel.OFF,
+                        onClick = { onSelectNightMode(level) }
+                    )
                 }
             }
         }

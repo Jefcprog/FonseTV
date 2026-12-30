@@ -107,8 +107,6 @@ fun TvFocusRow(
 @Composable
 fun TopNavBar(
     activeTab: LauncherTab,
-    sleepTimerMinutesLeft: Int = 0,
-    nightModeActive: Boolean = false,
     onSelectTab: (LauncherTab) -> Unit,
     onOpenSystemSettings: () -> Unit
 ) {
@@ -123,7 +121,7 @@ fun TopNavBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 40.dp, vertical = 20.dp),
+            .padding(horizontal = 32.dp, vertical = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -131,12 +129,12 @@ fun TopNavBar(
         val activeTabRequester = remember { FocusRequester() }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.focusRestorer { activeTabRequester }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 16.dp)
+                modifier = Modifier.padding(end = 10.dp)
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.fonse_tv_emblem),
@@ -202,43 +200,11 @@ fun TopNavBar(
             )
         }
 
-        // Acceso directo a Ajustes del televisor (imagen AiPQ / 144Hz / sonido) + estado + reloj
+        // Acceso directo a Ajustes del televisor (imagen AiPQ / 144Hz / sonido) + reloj
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (nightModeActive) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MinimalColors.SurfaceElevated)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = "Noche",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = MinimalColors.Accent,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-            }
-            if (sleepTimerMinutesLeft > 0) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MinimalColors.Accent.copy(alpha = 0.25f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = "Apagar ${sleepTimerMinutesLeft}m",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    )
-                }
-            }
             NavPill(
                 label = "Ajustes TV",
                 icon = Icons.Rounded.Settings,
@@ -247,6 +213,8 @@ fun TopNavBar(
             )
             Text(
                 text = timeText,
+                maxLines = 1,
+                softWrap = false,
                 style = MaterialTheme.typography.titleLarge.copy(
                     color = MinimalColors.TextSecondary,
                     fontWeight = FontWeight.Medium
@@ -292,9 +260,9 @@ private fun NavPill(
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -303,6 +271,8 @@ private fun NavPill(
             )
             Text(
                 text = label,
+                maxLines = 1,
+                softWrap = false,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
             )
         }

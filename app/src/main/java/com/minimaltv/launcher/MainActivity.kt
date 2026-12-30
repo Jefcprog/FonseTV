@@ -146,8 +146,6 @@ private fun MinimalTvRoot(
     ) {
         TopNavBar(
             activeTab = state.activeTab,
-            sleepTimerMinutesLeft = if (state.sleepTimer.active) state.sleepTimer.remainingMinutesRounded else 0,
-            nightModeActive = state.prefs.nightModeLevel != com.minimaltv.launcher.data.model.NightModeLevel.OFF,
             onSelectTab = viewModel::selectTab,
             onOpenSystemSettings = viewModel::openSystemSettings
         )
@@ -219,8 +217,6 @@ private fun MinimalTvRoot(
                         onToggleTmdbRows = viewModel::setShowTmdbRows,
                         onToggleReducedMotion = viewModel::setReducedMotion,
                         onSelectNightMode = viewModel::setNightModeLevel,
-                        onSelectSleepTimer = viewModel::setSleepTimerMinutes,
-                        onCycleButtonRemap = viewModel::cycleButtonRemap,
                         onRefreshNow = { viewModel.refreshAll(forceTmdb = true) },
                         onToggleOverlay = viewModel::toggleOverlay,
                         onSelectOverlayCorner = viewModel::selectOverlayCorner,

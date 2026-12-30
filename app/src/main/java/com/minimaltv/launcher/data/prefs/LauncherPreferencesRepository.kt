@@ -12,9 +12,6 @@ import com.minimaltv.launcher.BuildConfig
 import com.minimaltv.launcher.data.model.LauncherPrefs
 import com.minimaltv.launcher.data.model.NightModeLevel
 import com.minimaltv.launcher.data.model.OverlayCorner
-import com.minimaltv.launcher.data.model.OverlayShortcut
-import com.minimaltv.launcher.data.model.RemapAction
-import com.minimaltv.launcher.data.model.RemappableButton
 import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.tmdb.TmdbEndpointValidator
 import kotlinx.coroutines.flow.Flow
@@ -39,10 +36,8 @@ class LauncherPreferencesRepository(private val context: Context) {
         val SHOW_TMDB_ROWS = booleanPreferencesKey("show_tmdb_rows")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val NIGHT_MODE_LEVEL = stringPreferencesKey("night_mode_level")
-        val BUTTON_REMAPS = stringPreferencesKey("button_remaps_csv")
         val OVERLAY_ENABLED = booleanPreferencesKey("overlay_enabled")
         val OVERLAY_CORNER = stringPreferencesKey("overlay_corner")
-        val OVERLAY_SHORTCUT = stringPreferencesKey("overlay_shortcut")
     }
 
     val prefsFlow: Flow<LauncherPrefs> = context.launcherDataStore.data.map { prefs ->
@@ -61,15 +56,10 @@ class LauncherPreferencesRepository(private val context: Context) {
         val corner = runCatching {
             OverlayCorner.valueOf(prefs[Keys.OVERLAY_CORNER] ?: OverlayCorner.TOP_END.name)
         }.getOrDefault(OverlayCorner.TOP_END)
-        val shortcut = runCatching {
-            OverlayShortcut.valueOf(prefs[Keys.OVERLAY_SHORTCUT] ?: OverlayShortcut.INFO_OR_HOLD_MUTE.name)
-        }.getOrDefault(OverlayShortcut.INFO_OR_HOLD_MUTE)
 
         val nightMode = runCatching {
             NightModeLevel.valueOf(prefs[Keys.NIGHT_MODE_LEVEL] ?: NightModeLevel.OFF.name)
         }.getOrDefault(NightModeLevel.OFF)
-
-        val remaps = parseButtonRemaps(prefs[Keys.BUTTON_REMAPS])
 
         LauncherPrefs(
             tmdbMode = effectiveMode,
@@ -85,10 +75,8 @@ class LauncherPreferencesRepository(private val context: Context) {
             showTmdbRows = prefs[Keys.SHOW_TMDB_ROWS] ?: true,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
             nightModeLevel = nightMode,
-            buttonRemaps = remaps,
             overlayEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
-            overlayCorner = corner,
-            overlayShortcut = shortcut
+            overlayCorner = corner
         )
     }
 
@@ -136,40 +124,12 @@ class LauncherPreferencesRepository(private val context: Context) {
         context.launcherDataStore.edit { it[Keys.NIGHT_MODE_LEVEL] = level.name }
     }
 
-    suspend fun setButtonRemap(button: RemappableButton, action: RemapAction) {
-        context.launcherDataStore.edit { prefs ->
-            val current = parseButtonRemaps(prefs[Keys.BUTTON_REMAPS]).toMutableMap()
-            current[button] = action
-            prefs[Keys.BUTTON_REMAPS] = current.entries.joinToString(",") { "${it.key.name}=${it.value.name}" }
-        }
-    }
-
-    private fun parseButtonRemaps(raw: String?): Map<RemappableButton, RemapAction> {
-        val base = LauncherPrefs.defaultButtonRemaps().toMutableMap()
-        if (raw.isNullOrBlank()) return base
-        raw.split(",").forEach { entry ->
-            val parts = entry.split("=")
-            if (parts.size == 2) {
-                val btn = runCatching { RemappableButton.valueOf(parts[0].trim()) }.getOrNull()
-                val act = runCatching { RemapAction.valueOf(parts[1].trim()) }.getOrNull()
-                if (btn != null && act != null) {
-                    base[btn] = act
-                }
-            }
-        }
-        return base
-    }
-
     suspend fun setOverlayEnabled(enabled: Boolean) {
         context.launcherDataStore.edit { it[Keys.OVERLAY_ENABLED] = enabled }
     }
 
     suspend fun setOverlayCorner(corner: OverlayCorner) {
         context.launcherDataStore.edit { it[Keys.OVERLAY_CORNER] = corner.name }
-    }
-
-    suspend fun setOverlayShortcut(shortcut: OverlayShortcut) {
-        context.launcherDataStore.edit { it[Keys.OVERLAY_SHORTCUT] = shortcut.name }
     }
 
     suspend fun moveApp(packageName: String, delta: Int, currentOrder: List<String>) {

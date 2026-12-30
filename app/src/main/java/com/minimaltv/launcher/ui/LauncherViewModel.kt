@@ -18,15 +18,10 @@ import com.minimaltv.launcher.data.model.NativeChannelRow
 import com.minimaltv.launcher.data.model.NativeRecommendation
 import com.minimaltv.launcher.data.model.NightModeLevel
 import com.minimaltv.launcher.data.model.OverlayCorner
-import com.minimaltv.launcher.data.model.OverlayShortcut
-import com.minimaltv.launcher.data.model.RemapAction
-import com.minimaltv.launcher.data.model.RemappableButton
 import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.data.model.TvInputItem
 import com.minimaltv.launcher.data.prefs.LauncherPreferencesRepository
-import com.minimaltv.launcher.data.system.SleepTimerManager
-import com.minimaltv.launcher.data.system.SleepTimerState
 import com.minimaltv.launcher.data.system.SystemStatsProvider
 import com.minimaltv.launcher.data.system.SystemStatsSnapshot
 import com.minimaltv.launcher.data.tmdb.ProxyValidationResult
@@ -82,8 +77,7 @@ data class LauncherUiState(
     val systemStats: SystemStatsSnapshot = SystemStatsSnapshot(),
     val canDrawOverlays: Boolean = false,
     val isRemoteShortcutActive: Boolean = false,
-    val nowPlaying: NowPlayingState = NowPlayingState(),
-    val sleepTimer: SleepTimerState = SleepTimerState()
+    val nowPlaying: NowPlayingState = NowPlayingState()
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -121,12 +115,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             nowPlayingMonitor.state.collectLatest { mediaState ->
                 _uiState.update { it.copy(nowPlaying = mediaState) }
-            }
-        }
-
-        viewModelScope.launch {
-            SleepTimerManager.state.collectLatest { timer ->
-                _uiState.update { it.copy(sleepTimer = timer) }
             }
         }
 
@@ -558,18 +546,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setSleepTimerMinutes(minutes: Int) {
-        SleepTimerManager.setMinutes(appContext, minutes)
-    }
-
-    fun cycleButtonRemap(button: RemappableButton) {
-        val current = _uiState.value.prefs.buttonRemaps[button] ?: RemapAction.NONE
-        val next = current.next()
-        viewModelScope.launch {
-            prefsRepo.setButtonRemap(button, next)
-        }
-    }
-
     fun toggleOverlay() {
         val canOverlay = Settings.canDrawOverlays(appContext)
         if (!canOverlay) {
@@ -593,12 +569,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (_uiState.value.prefs.overlayEnabled && Settings.canDrawOverlays(appContext)) {
                 SystemStatsOverlayService.start(appContext, corner)
             }
-        }
-    }
-
-    fun selectOverlayShortcut(shortcut: OverlayShortcut) {
-        viewModelScope.launch {
-            prefsRepo.setOverlayShortcut(shortcut)
         }
     }
 
