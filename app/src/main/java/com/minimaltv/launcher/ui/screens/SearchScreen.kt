@@ -249,14 +249,14 @@ fun SearchScreen(
                     )
                     TvFocusRow(
                         contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp)
-                    ) { firstFocus ->
+                    ) { firstFocusModifier ->
                         itemsIndexed(state.searchMatchingApps, key = { _, it -> "sa_${it.packageName}" }) { idx, app ->
                             AppTileCard(
                                 app = app,
                                 isEditMode = false,
                                 onClick = { onLaunchApp(app) },
                                 onOpenMenu = { onOpenAppMenu(app) },
-                                modifier = if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier
+                                modifier = if (idx == 0) firstFocusModifier else Modifier
                             )
                         }
                     }
@@ -274,7 +274,7 @@ fun SearchScreen(
                     )
                     TvFocusRow(
                         contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp)
-                    ) { firstFocus ->
+                    ) { firstFocusModifier ->
                         itemsIndexed(
                             items = state.searchIncludedResults,
                             key = { _, it -> "si_${it.mediaType.name}_${it.id}" }
@@ -283,7 +283,7 @@ fun SearchScreen(
                                 item = item,
                                 showProviderBadge = true,
                                 onClick = { onOpenTmdbItem(item) },
-                                modifier = if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier
+                                modifier = if (idx == 0) firstFocusModifier else Modifier
                             )
                         }
                     }
@@ -301,7 +301,7 @@ fun SearchScreen(
                     )
                     TvFocusRow(
                         contentPadding = PaddingValues(horizontal = 40.dp, vertical = 8.dp)
-                    ) { firstFocus ->
+                    ) { firstFocusModifier ->
                         itemsIndexed(
                             items = state.searchOtherResults,
                             key = { _, it -> "so_${it.mediaType.name}_${it.id}" }
@@ -310,7 +310,7 @@ fun SearchScreen(
                                 item = item,
                                 showProviderBadge = false,
                                 onClick = { onOpenTmdbItem(item) },
-                                modifier = if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier
+                                modifier = if (idx == 0) firstFocusModifier else Modifier
                             )
                         }
                     }

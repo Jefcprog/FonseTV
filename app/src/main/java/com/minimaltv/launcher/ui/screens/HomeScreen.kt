@@ -49,17 +49,27 @@ import com.minimaltv.launcher.ui.LauncherUiState
 import com.minimaltv.launcher.ui.hasPendingHomeReset
 import com.minimaltv.launcher.ui.shouldApplyInitialHomeFocus
 import com.minimaltv.launcher.ui.components.AppTileCard
+import com.minimaltv.launcher.ui.components.AttachedFocusRequesterState
 import com.minimaltv.launcher.ui.components.HeroBackdropBanner
 import com.minimaltv.launcher.ui.components.HeroCarouselAction
 import com.minimaltv.launcher.ui.components.NativeMediaCard
 import com.minimaltv.launcher.ui.components.SectionHeader
 import com.minimaltv.launcher.ui.components.TmdbPosterCard
 import com.minimaltv.launcher.ui.components.TvFocusRow
+import com.minimaltv.launcher.ui.components.attachFocusRequester
 import com.minimaltv.launcher.ui.components.buildHeroCarouselEntries
 import com.minimaltv.launcher.ui.components.stepHeroIndex
 import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
 import kotlinx.coroutines.launch
+
+internal fun resolveHeroDownTarget(
+    hasApps: Boolean,
+    appsRowAttached: Boolean,
+    appsRowFocusRequester: FocusRequester,
+    defaultRequester: FocusRequester = FocusRequester.Default
+): FocusRequester =
+    if (hasApps && appsRowAttached) appsRowFocusRequester else defaultRequester
 
 @Composable
 fun HomeScreen(
@@ -88,6 +98,7 @@ fun HomeScreen(
     val coroutineScope = rememberCoroutineScope()
     val heroFocusRequester = remember { FocusRequester() }
     val appsRowFocusRequester = remember { FocusRequester() }
+    val appsRowAttachment = remember { AttachedFocusRequesterState() }
     val firstAppFocus = remember { FocusRequester() }
     var firstAppHasFocus by remember { mutableStateOf(false) }
     val reducedMotion = LocalReducedMotion.current
@@ -192,9 +203,11 @@ fun HomeScreen(
                     modifier = Modifier
                         .focusRequester(heroFocusRequester)
                         .focusProperties {
-                            if (state.homeApps.isNotEmpty()) {
-                                down = appsRowFocusRequester
-                            }
+                            down = resolveHeroDownTarget(
+                                hasApps = state.homeApps.isNotEmpty(),
+                                appsRowAttached = appsRowAttachment.isAttached,
+                                appsRowFocusRequester = appsRowFocusRequester
+                            )
                         }
                 )
             }
@@ -241,7 +254,7 @@ fun HomeScreen(
                 }
                 TvFocusRow(
                     modifier = Modifier
-                        .focusRequester(appsRowFocusRequester)
+                        .attachFocusRequester(appsRowFocusRequester, appsRowAttachment)
                         .onPreviewKeyEvent { keyEvent ->
                             if (heroEntries.isNotEmpty() &&
                                 state.reorderingPackage == null &&
@@ -254,7 +267,7 @@ fun HomeScreen(
                                 false
                             }
                         }
-                ) { rowFirstFocus ->
+                ) { rowFirstFocusModifier ->
                     itemsIndexed(
                         items = state.homeApps,
                         key = { _, app -> app.packageName }
@@ -275,7 +288,7 @@ fun HomeScreen(
                                         if (state.reorderingPackage == null) {
                                             it
                                                 .focusRequester(firstAppFocus)
-                                                .focusRequester(rowFirstFocus)
+                                                .then(rowFirstFocusModifier)
                                         } else {
                                             it
                                         }
@@ -288,7 +301,9 @@ fun HomeScreen(
                     item(key = "organize_apps_action") {
                         Surface(
                             onClick = onToggleEditMode,
-                            modifier = Modifier.height(104.dp),
+                            modifier = Modifier
+                                .height(104.dp)
+                                .let { if (state.homeApps.isEmpty()) it.then(rowFirstFocusModifier) else it },
                             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
                             colors = ClickableSurfaceDefaults.colors(
                                 containerColor = if (state.isEditMode) MinimalColors.Accent.copy(alpha = 0.25f) else MinimalColors.Surface,
@@ -356,7 +371,7 @@ fun HomeScreen(
                         title = "Seguir viendo",
                         badge = "En progreso"
                     )
-                    TvFocusRow { rowFirstFocus ->
+                    TvFocusRow { rowFirstFocusModifier ->
                         itemsIndexed(
                             items = state.watchNext,
                             key = { _, it -> "wn_${it.packageName}_${it.id}" }
@@ -370,7 +385,7 @@ fun HomeScreen(
                                     if (matchIdx >= 0) selectedHeroIndex = matchIdx
                                 },
                                 onLongPress = { onOpenWatchNextMenu(item) },
-                                modifier = if (index == 0) Modifier.focusRequester(rowFirstFocus) else Modifier
+                                modifier = if (index == 0) rowFirstFocusModifier else Modifier
                             )
                         }
                     }
@@ -389,7 +404,7 @@ fun HomeScreen(
                         title = "Recomendado en ${row.appName}",
                         badge = "Incluido en tu suscripción · ${state.prefs.region}"
                     )
-                    TvFocusRow { rowFirstFocus ->
+                    TvFocusRow { rowFirstFocusModifier ->
                         itemsIndexed(
                             items = row.items,
                             key = { _, it -> "${row.packageName}_${it.mediaType.name}_${it.id}" }
@@ -402,7 +417,7 @@ fun HomeScreen(
                                     val matchIdx = heroEntries.indexOfFirst { it.spotlight.idKey == targetKey }
                                     if (matchIdx >= 0) selectedHeroIndex = matchIdx
                                 },
-                                modifier = if (index == 0) Modifier.focusRequester(rowFirstFocus) else Modifier
+                                modifier = if (index == 0) rowFirstFocusModifier else Modifier
                             )
                         }
                     }

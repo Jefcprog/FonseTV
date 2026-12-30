@@ -1,21 +1,25 @@
 package com.minimaltv.launcher
 
+import androidx.compose.ui.focus.FocusRequester
 import androidx.tvprovider.media.tv.TvContractCompat
 import com.minimaltv.launcher.data.model.AppRecommendationRow
 import com.minimaltv.launcher.data.model.MediaType
 import com.minimaltv.launcher.data.model.NativeRecommendation
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.data.tvprovider.WatchNextFilter
+import com.minimaltv.launcher.ui.components.AttachedFocusRequesterState
 import com.minimaltv.launcher.ui.components.HeroCarouselAction
 import com.minimaltv.launcher.ui.components.SelectLongPressTracker
 import com.minimaltv.launcher.ui.components.buildHeroCarouselEntries
 import com.minimaltv.launcher.ui.components.stepHeroIndex
 import com.minimaltv.launcher.ui.screens.DialogSelectKeyGuard
+import com.minimaltv.launcher.ui.screens.resolveHeroDownTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -277,5 +281,72 @@ class WatchNextAndHeroTest {
         assertEquals(0, stepHeroIndex(2, 1, 3))
         assertEquals(2, stepHeroIndex(0, -1, 3))
         assertEquals(1, stepHeroIndex(2, -1, 3))
+    }
+
+    @Test
+    fun attachedFocusRequesterStateFallsBackToDefaultWhenDetachedOrEmptyAndHandlesOverlappingSwap() {
+        val state = AttachedFocusRequesterState()
+        val firstItem = FocusRequester()
+
+        // Lista vacía o antes de adjuntar -> no devuelve un FocusRequester sin inicializar
+        assertFalse(state.isAttached)
+        assertSame(FocusRequester.Default, state.resolveOrDefault(firstItem))
+
+        // Primer ítem entra en composición -> devuelve firstItem
+        state.onNodeAttached()
+        assertTrue(state.isAttached)
+        assertSame(firstItem, state.resolveOrDefault(firstItem))
+
+        // Fila desplazada horizontalmente (ítem 0 sale de composición) -> vuelve a Default
+        state.onNodeDetached()
+        assertFalse(state.isAttached)
+        assertSame(FocusRequester.Default, state.resolveOrDefault(firstItem))
+
+        // Detach extra defensivo no deja contador negativo
+        state.onNodeDetached()
+        assertEquals(0, state.attachedNodeCount)
+
+        // Intercambio solapado (nuevo ítem 0 o nueva pestaña adjunta antes de que el anterior se desadjunte)
+        state.onNodeAttached()
+        state.onNodeAttached()
+        state.onNodeDetached()
+        assertTrue(state.isAttached)
+        assertEquals(1, state.attachedNodeCount)
+        assertSame(firstItem, state.resolveOrDefault(firstItem))
+    }
+
+    @Test
+    fun heroDownTargetUsesAppsRowOnlyWhenAppsExistAndRowIsAttached() {
+        val appsRow = FocusRequester()
+
+        // Con apps y fila adjunta -> apunta a appsRowFocusRequester
+        assertSame(
+            appsRow,
+            resolveHeroDownTarget(
+                hasApps = true,
+                appsRowAttached = true,
+                appsRowFocusRequester = appsRow
+            )
+        )
+
+        // Fila sin apps -> deja que Compose resuelva (p. ej. "Organizar") sin apuntar forzado
+        assertSame(
+            FocusRequester.Default,
+            resolveHeroDownTarget(
+                hasApps = false,
+                appsRowAttached = true,
+                appsRowFocusRequester = appsRow
+            )
+        )
+
+        // Fila aún no adjunta -> evita requester sin inicializar
+        assertSame(
+            FocusRequester.Default,
+            resolveHeroDownTarget(
+                hasApps = true,
+                appsRowAttached = false,
+                appsRowFocusRequester = appsRow
+            )
+        )
     }
 }

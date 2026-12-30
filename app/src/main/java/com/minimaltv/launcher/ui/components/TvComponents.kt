@@ -53,6 +53,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,9 +81,85 @@ import java.util.Date
 import java.util.Locale
 
 /**
+ * Rastrea por conteo de nodos adjuntos si un FocusRequester tiene al menos un nodo activo
+ * en el árbol de Compose. Evita devolver un FocusRequester sin inicializar desde focusRestorer
+ * o focusProperties cuando el primer ítem salió de composición (fila desplazada), la lista
+ * está vacía o el elemento aún no se adjuntó.
+ */
+internal class AttachedFocusRequesterState {
+    var attachedNodeCount: Int = 0
+        private set
+
+    val isAttached: Boolean
+        get() = attachedNodeCount > 0
+
+    fun onNodeAttached() {
+        attachedNodeCount += 1
+    }
+
+    fun onNodeDetached() {
+        attachedNodeCount = (attachedNodeCount - 1).coerceAtLeast(0)
+    }
+
+    fun resolveOrDefault(
+        requester: FocusRequester,
+        defaultRequester: FocusRequester = FocusRequester.Default
+    ): FocusRequester = if (isAttached) requester else defaultRequester
+}
+
+private class TrackFocusAttachmentNode(
+    var state: AttachedFocusRequesterState
+) : Modifier.Node() {
+    override fun onAttach() {
+        state.onNodeAttached()
+    }
+
+    override fun onDetach() {
+        state.onNodeDetached()
+    }
+}
+
+private data class TrackFocusAttachmentElement(
+    val state: AttachedFocusRequesterState
+) : ModifierNodeElement<TrackFocusAttachmentNode>() {
+    override fun create(): TrackFocusAttachmentNode = TrackFocusAttachmentNode(state)
+
+    override fun update(node: TrackFocusAttachmentNode) {
+        if (node.state !== state) {
+            if (node.isAttached) {
+                node.state.onNodeDetached()
+                node.state = state
+                node.state.onNodeAttached()
+            } else {
+                node.state = state
+            }
+        }
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "trackFocusAttachment"
+    }
+}
+
+/**
+ * Orden intencional: focusRequester primero y el rastreador después.
+ * En Compose, attach() corre de izquierda a derecha y detach() de derecha a izquierda,
+ * garantizando que mientras attachmentState.isAttached sea true el FocusRequester ya tiene
+ * al menos un nodo adjunto.
+ */
+internal fun Modifier.attachFocusRequester(
+    requester: FocusRequester,
+    attachmentState: AttachedFocusRequesterState
+): Modifier = this
+    .focusRequester(requester)
+    .then(TrackFocusAttachmentElement(attachmentState))
+
+/**
  * Fila horizontal TV con memoria de foco (focusRestorer) inspirada en tv-launcher y tvhome:
  * al bajar a otra fila y volver a subir con el D-Pad, recupera exactamente la tarjeta enfocada
- * previamente en vez de reiniciar al índice 0.
+ * previamente en vez de reiniciar al índice 0. Si la restauración falla y el primer ítem no
+ * está adjunto (p. ej. fila desplazada o lista vacía), devuelve FocusRequester.Default para
+ * que Compose resuelva un destino visible sin lanzar IllegalStateException.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -89,17 +167,21 @@ fun TvFocusRow(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = 40.dp, vertical = 10.dp),
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(16.dp),
-    content: LazyListScope.(firstItemFocusRequester: FocusRequester) -> Unit
+    content: LazyListScope.(firstItemModifier: Modifier) -> Unit
 ) {
     val firstItemFocus = remember { FocusRequester() }
+    val firstItemAttachment = remember { AttachedFocusRequesterState() }
+    val firstItemModifier = remember(firstItemFocus, firstItemAttachment) {
+        Modifier.attachFocusRequester(firstItemFocus, firstItemAttachment)
+    }
     LazyRow(
         contentPadding = contentPadding,
         horizontalArrangement = horizontalArrangement,
         modifier = modifier
             .fillMaxWidth()
-            .focusRestorer { firstItemFocus }
+            .focusRestorer { firstItemAttachment.resolveOrDefault(firstItemFocus) }
     ) {
-        content(firstItemFocus)
+        content(firstItemModifier)
     }
 }
 
@@ -130,10 +212,14 @@ fun TopNavBar(
     ) {
         // Marca discreta + navegación principal con memoria de foco en la pestaña activa
         val activeTabRequester = remember { FocusRequester() }
+        val activeTabAttachment = remember { AttachedFocusRequesterState() }
+        val activeTabModifier = remember(activeTabRequester, activeTabAttachment) {
+            Modifier.attachFocusRequester(activeTabRequester, activeTabAttachment)
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.focusRestorer { activeTabRequester }
+            modifier = Modifier.focusRestorer { activeTabAttachment.resolveOrDefault(activeTabRequester) }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +258,7 @@ fun TopNavBar(
                 selected = activeTab == LauncherTab.HOME,
                 onClick = { onSelectTab(LauncherTab.HOME) },
                 modifier = Modifier
-                    .let { if (activeTab == LauncherTab.HOME) it.focusRequester(activeTabRequester) else it }
+                    .let { if (activeTab == LauncherTab.HOME) it.then(activeTabModifier) else it }
                     .let { if (homeTabFocusRequester != null) it.focusRequester(homeTabFocusRequester) else it }
             )
             NavPill(
@@ -180,28 +266,28 @@ fun TopNavBar(
                 icon = Icons.Rounded.Search,
                 selected = activeTab == LauncherTab.SEARCH,
                 onClick = { onSelectTab(LauncherTab.SEARCH) },
-                modifier = if (activeTab == LauncherTab.SEARCH) Modifier.focusRequester(activeTabRequester) else Modifier
+                modifier = if (activeTab == LauncherTab.SEARCH) activeTabModifier else Modifier
             )
             NavPill(
                 label = LauncherTab.APPS.label,
                 icon = Icons.Rounded.Apps,
                 selected = activeTab == LauncherTab.APPS,
                 onClick = { onSelectTab(LauncherTab.APPS) },
-                modifier = if (activeTab == LauncherTab.APPS) Modifier.focusRequester(activeTabRequester) else Modifier
+                modifier = if (activeTab == LauncherTab.APPS) activeTabModifier else Modifier
             )
             NavPill(
                 label = LauncherTab.INPUTS.label,
                 icon = Icons.Rounded.SettingsInputHdmi,
                 selected = activeTab == LauncherTab.INPUTS,
                 onClick = { onSelectTab(LauncherTab.INPUTS) },
-                modifier = if (activeTab == LauncherTab.INPUTS) Modifier.focusRequester(activeTabRequester) else Modifier
+                modifier = if (activeTab == LauncherTab.INPUTS) activeTabModifier else Modifier
             )
             NavPill(
                 label = LauncherTab.SETTINGS.label,
                 icon = Icons.Rounded.Tune,
                 selected = activeTab == LauncherTab.SETTINGS,
                 onClick = { onSelectTab(LauncherTab.SETTINGS) },
-                modifier = if (activeTab == LauncherTab.SETTINGS) Modifier.focusRequester(activeTabRequester) else Modifier
+                modifier = if (activeTab == LauncherTab.SETTINGS) activeTabModifier else Modifier
             )
         }
 
