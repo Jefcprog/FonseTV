@@ -38,7 +38,9 @@ import com.minimaltv.launcher.data.model.AppItem
 import com.minimaltv.launcher.data.model.TvInputItem
 import com.minimaltv.launcher.ui.LauncherUiState
 import com.minimaltv.launcher.ui.components.AppTileCard
+import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
+import com.minimaltv.launcher.ui.theme.resolveReducedMotionFocusScale
 
 @Composable
 fun AllAppsScreen(
@@ -52,6 +54,7 @@ fun AllAppsScreen(
 ) {
     val displayedApps = if (state.showHiddenInAppsTab) state.allApps else state.visibleApps
     val hiddenCount = state.allApps.count { it.isHidden }
+    val reducedMotion = LocalReducedMotion.current
 
     Column(
         modifier = Modifier
@@ -95,6 +98,9 @@ fun AllAppsScreen(
                         contentColor = if (state.isEditMode) Color.White else MinimalColors.TextPrimary,
                         focusedContentColor = Color.White
                     ),
+                    scale = ClickableSurfaceDefaults.scale(
+                        focusedScale = resolveReducedMotionFocusScale(reducedMotion, 1.04f)
+                    ),
                     border = ClickableSurfaceDefaults.border(
                         border = Border(
                             border = BorderStroke(
@@ -124,6 +130,9 @@ fun AllAppsScreen(
                         focusedContainerColor = MinimalColors.Accent,
                         contentColor = MinimalColors.TextPrimary,
                         focusedContentColor = Color.White
+                    ),
+                    scale = ClickableSurfaceDefaults.scale(
+                        focusedScale = resolveReducedMotionFocusScale(reducedMotion, 1.04f)
                     ),
                     border = ClickableSurfaceDefaults.border(
                         border = Border(
@@ -181,6 +190,7 @@ fun InputsScreen(
     onSelectInput: (TvInputItem) -> Unit,
     onOpenSystemSettings: () -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -212,6 +222,19 @@ fun InputsScreen(
                     focusedContainerColor = MinimalColors.Accent,
                     contentColor = MinimalColors.TextPrimary,
                     focusedContentColor = Color.White
+                ),
+                scale = ClickableSurfaceDefaults.scale(
+                    focusedScale = resolveReducedMotionFocusScale(reducedMotion, 1.04f)
+                ),
+                border = ClickableSurfaceDefaults.border(
+                    border = Border(
+                        border = BorderStroke(1.dp, MinimalColors.BorderIdle),
+                        shape = RoundedCornerShape(12.dp)
+                    ),
+                    focusedBorder = Border(
+                        border = BorderStroke(2.dp, Color.White),
+                        shape = RoundedCornerShape(12.dp)
+                    )
                 )
             ) {
                 Text(
@@ -239,14 +262,19 @@ fun InputsScreen(
                             containerColor = MinimalColors.Surface,
                             focusedContainerColor = MinimalColors.SurfaceElevated
                         ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+                        scale = ClickableSurfaceDefaults.scale(
+                            focusedScale = resolveReducedMotionFocusScale(reducedMotion, 1.03f)
+                        ),
                         border = ClickableSurfaceDefaults.border(
                             border = Border(
                                 border = BorderStroke(1.5.dp, MinimalColors.BorderIdle),
                                 shape = RoundedCornerShape(20.dp)
                             ),
                             focusedBorder = Border(
-                                border = BorderStroke(3.dp, MinimalColors.Accent),
+                                border = BorderStroke(
+                                    3.dp,
+                                    if (reducedMotion) Color.White else MinimalColors.Accent
+                                ),
                                 shape = RoundedCornerShape(20.dp)
                             )
                         )

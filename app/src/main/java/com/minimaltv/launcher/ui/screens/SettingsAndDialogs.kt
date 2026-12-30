@@ -87,11 +87,18 @@ fun SettingsScreen(
     onOpenAccessibilityPermission: () -> Unit,
     onOpenTmdbConfig: () -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val scrollToTopOnFocus = Modifier.onFocusChanged { focusState ->
         if (focusState.hasFocus) {
-            coroutineScope.launch { scrollState.animateScrollTo(0) }
+            coroutineScope.launch {
+                if (reducedMotion) {
+                    scrollState.scrollTo(0)
+                } else {
+                    scrollState.animateScrollTo(0)
+                }
+            }
         }
     }
 

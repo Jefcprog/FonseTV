@@ -58,7 +58,9 @@ import com.minimaltv.launcher.ui.components.AppTileCard
 import com.minimaltv.launcher.ui.components.SectionHeader
 import com.minimaltv.launcher.ui.components.TmdbPosterCard
 import com.minimaltv.launcher.ui.components.TvFocusRow
+import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
+import com.minimaltv.launcher.ui.theme.resolveReducedMotionFocusScale
 
 private val QUICK_SEARCH_CHIPS = listOf(
     "Anime",
@@ -89,6 +91,7 @@ fun SearchScreen(
 ) {
     val searchFieldFocus = remember { FocusRequester() }
     var fieldFocused by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
 
     LaunchedEffect(Unit) {
         runCatching { searchFieldFocus.requestFocus() }
@@ -196,6 +199,9 @@ fun SearchScreen(
                                 focusedContainerColor = MinimalColors.Accent,
                                 contentColor = MinimalColors.TextSecondary,
                                 focusedContentColor = Color.White
+                            ),
+                            scale = ClickableSurfaceDefaults.scale(
+                                focusedScale = resolveReducedMotionFocusScale(reducedMotion, 1.05f)
                             ),
                             border = ClickableSurfaceDefaults.border(
                                 border = Border(
@@ -344,6 +350,7 @@ private fun SearchIconButton(
     highlighted: Boolean,
     onClick: () -> Unit
 ) {
+    val reducedMotion = LocalReducedMotion.current
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
@@ -352,6 +359,9 @@ private fun SearchIconButton(
             focusedContainerColor = MinimalColors.Accent,
             contentColor = MinimalColors.TextPrimary,
             focusedContentColor = Color.White
+        ),
+        scale = ClickableSurfaceDefaults.scale(
+            focusedScale = resolveReducedMotionFocusScale(reducedMotion, 1.05f)
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(
