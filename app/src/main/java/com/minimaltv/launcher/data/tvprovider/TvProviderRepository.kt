@@ -20,6 +20,63 @@ import kotlinx.coroutines.withContext
  *    genera subtítulos limpios en español de Latinoamérica ("Temporada X · Episodio Y" / "Continuar").
  *  - Filtro estricto anti-PPV y solo para apps instaladas y visibles.
  */
+object WatchNextFilter {
+
+    const val CONTINUE_HIDE_THRESHOLD_PERCENT = 95
+
+    /**
+     * Umbral heurístico inicial del 95 % para entradas CONTINUE con duración y posición válidas.
+     * Si faltan datos válidos o el tipo no es CONTINUE, conserva la tarjeta.
+     */
+    fun shouldFilterNearCompleteContinue(
+        watchNextType: Int?,
+        durationMs: Long,
+        positionMs: Long
+    ): Boolean {
+        if (watchNextType != TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE) {
+            return false
+        }
+        if (durationMs <= 0L || positionMs < 0L) {
+            return false
+        }
+        if (positionMs >= durationMs) return true
+        return if (durationMs <= Long.MAX_VALUE / 100L) {
+            positionMs * 100L >= durationMs * CONTINUE_HIDE_THRESHOLD_PERCENT
+        } else {
+            (positionMs.toDouble() / durationMs.toDouble()) >= (CONTINUE_HIDE_THRESHOLD_PERCENT / 100.0)
+        }
+    }
+
+    /**
+     * Genera una clave de ocultación por episodio (solo local en Fonse TV) usando
+     * únicamente datos explícitos de episodio: paquete, título, temporada y número o título
+     * de episodio. No utiliza internalProviderId ni intentUri por sí solos como respaldo
+     * para evitar ocultar toda la serie si el proveedor reutiliza IDs o URIs a nivel de serie.
+     */
+    fun buildEpisodeDismissKey(
+        packageName: String,
+        title: String,
+        season: String?,
+        episode: String?,
+        episodeTitle: String?,
+        internalProviderId: String? = null,
+        intentUri: String? = null
+    ): String? {
+        val pkg = packageName.trim().lowercase()
+        val cleanTitle = title.trim().lowercase()
+        if (pkg.isEmpty() || cleanTitle.isEmpty()) return null
+
+        val s = season?.trim().orEmpty()
+        val e = episode?.trim().orEmpty()
+        val epTitle = episodeTitle?.trim()?.lowercase().orEmpty()
+        if (e.isEmpty() && epTitle.isEmpty()) {
+            return null
+        }
+
+        return "ep|$pkg|$cleanTitle|s=$s|e=$e|t=$epTitle"
+    }
+}
+
 class TvProviderRepository(private val context: Context) {
 
     fun hasTvListingsPermission(): Boolean {
@@ -29,7 +86,10 @@ class TvProviderRepository(private val context: Context) {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    suspend fun loadWatchNext(installedApps: List<AppItem>): List<NativeRecommendation> =
+    suspend fun loadWatchNext(
+        installedApps: List<AppItem>,
+        dismissedEpisodeKeys: Set<String> = emptySet()
+    ): List<NativeRecommendation> =
         withContext(Dispatchers.IO) {
             if (!hasTvListingsPermission()) return@withContext emptyList()
 
@@ -46,6 +106,8 @@ class TvProviderRepository(private val context: Context) {
                 TvContractCompat.WatchNextPrograms.COLUMN_WATCH_NEXT_TYPE,
                 TvContractCompat.WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER,
                 TvContractCompat.WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER,
+                TvContractCompat.WatchNextPrograms.COLUMN_EPISODE_TITLE,
+                TvContractCompat.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID,
                 TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI,
                 TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI,
                 TvContractCompat.WatchNextPrograms.COLUMN_DURATION_MILLIS,
@@ -92,12 +154,43 @@ class TvProviderRepository(private val context: Context) {
                             TvContractCompat.WatchNextPrograms.COLUMN_LAST_PLAYBACK_POSITION_MILLIS,
                             0L
                         )
+                        if (WatchNextFilter.shouldFilterNearCompleteContinue(
+                                watchNextType = watchNextType,
+                                durationMs = durationMs,
+                                positionMs = positionMs
+                            )
+                        ) {
+                            continue
+                        }
+
                         val season = cursor.getStringOrNull(
                             TvContractCompat.WatchNextPrograms.COLUMN_SEASON_DISPLAY_NUMBER
                         )?.trim().orEmpty()
                         val episode = cursor.getStringOrNull(
                             TvContractCompat.WatchNextPrograms.COLUMN_EPISODE_DISPLAY_NUMBER
                         )?.trim().orEmpty()
+                        val episodeTitle = cursor.getStringOrNull(
+                            TvContractCompat.WatchNextPrograms.COLUMN_EPISODE_TITLE
+                        )?.trim().orEmpty()
+                        val internalProviderId = cursor.getStringOrNull(
+                            TvContractCompat.WatchNextPrograms.COLUMN_INTERNAL_PROVIDER_ID
+                        )?.trim().orEmpty()
+                        val intentUri = cursor.getStringOrNull(
+                            TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI
+                        )
+
+                        val episodeDismissKey = WatchNextFilter.buildEpisodeDismissKey(
+                            packageName = pkg,
+                            title = title,
+                            season = season,
+                            episode = episode,
+                            episodeTitle = episodeTitle,
+                            internalProviderId = internalProviderId,
+                            intentUri = intentUri
+                        )
+                        if (episodeDismissKey != null && episodeDismissKey in dismissedEpisodeKeys) {
+                            continue
+                        }
 
                         val subtitleEs = buildSpanishSubtitle(
                             season = season,
@@ -116,9 +209,10 @@ class TvProviderRepository(private val context: Context) {
                                 packageName = pkg,
                                 appName = app.label,
                                 posterUrl = cursor.getStringOrNull(TvContractCompat.WatchNextPrograms.COLUMN_POSTER_ART_URI),
-                                intentUri = cursor.getStringOrNull(TvContractCompat.WatchNextPrograms.COLUMN_INTENT_URI),
+                                intentUri = intentUri,
                                 durationMs = durationMs,
-                                playbackPositionMs = positionMs
+                                playbackPositionMs = positionMs,
+                                episodeDismissKey = episodeDismissKey
                             )
                         )
                     }

@@ -69,6 +69,7 @@ data class LauncherUiState(
     val searchIncludedResults: List<TmdbRecommendation> = emptyList(),
     val searchOtherResults: List<TmdbRecommendation> = emptyList(),
     val selectedAppForMenu: AppItem? = null,
+    val selectedWatchNextForMenu: NativeRecommendation? = null,
     val selectedTmdbItem: TmdbRecommendation? = null,
     val showTmdbConfigDialog: Boolean = false,
     val showHiddenInAppsTab: Boolean = false,
@@ -88,6 +89,7 @@ internal fun resetStateForHome(state: LauncherUiState): LauncherUiState = state.
     showTmdbConfigDialog = false,
     selectedTmdbItem = null,
     selectedAppForMenu = null,
+    selectedWatchNextForMenu = null,
     isEditMode = false,
     reorderingPackage = null,
     homeResetNonce = state.homeResetNonce + 1
@@ -252,7 +254,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             // 1. Cargar únicamente "Seguir viendo" (sin Watchlist ni Recommended For You)
             //    y localizar los títulos al español de Latinoamérica si alguna app los envió en inglés.
             if (prefs.showNativeRows && hasPerm) {
-                val rawWatchNext = tvProviderRepo.loadWatchNext(apps)
+                val rawWatchNext = tvProviderRepo.loadWatchNext(
+                    installedApps = apps,
+                    dismissedEpisodeKeys = prefs.dismissedWatchNextKeys
+                )
                 val localizedWatchNext = if (prefs.hasTmdbSource) {
                     tmdbRepo.localizeWatchNextTitles(
                         mode = prefs.tmdbMode,
@@ -446,6 +451,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun dismissAppMenu() {
         _uiState.update { it.copy(selectedAppForMenu = null) }
+    }
+
+    fun openWatchNextMenu(item: NativeRecommendation) {
+        _uiState.update { it.copy(selectedWatchNextForMenu = item) }
+    }
+
+    fun dismissWatchNextMenu() {
+        _uiState.update { it.copy(selectedWatchNextForMenu = null) }
+    }
+
+    fun dismissWatchNextItem(item: NativeRecommendation) {
+        val key = item.episodeDismissKey
+        dismissWatchNextMenu()
+        if (key != null) {
+            viewModelScope.launch {
+                prefsRepo.dismissWatchNextKey(key)
+            }
+        }
     }
 
     fun openTmdbDetail(item: TmdbRecommendation) {

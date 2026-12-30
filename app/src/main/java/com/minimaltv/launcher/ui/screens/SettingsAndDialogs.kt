@@ -1,5 +1,6 @@
 package com.minimaltv.launcher.ui.screens
 
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +38,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +57,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.minimaltv.launcher.data.model.AppItem
+import com.minimaltv.launcher.data.model.NativeRecommendation
 import com.minimaltv.launcher.data.model.NightModeLevel
 import com.minimaltv.launcher.data.model.OverlayCorner
 import com.minimaltv.launcher.data.model.TmdbConnectionMode
@@ -414,6 +419,92 @@ fun AppOptionsDialog(
                 onDismiss()
                 onOpenAppInfo()
             })
+            DialogOptionButton("Cerrar", onClick = onDismiss)
+        }
+    }
+}
+
+internal class DialogSelectKeyGuard {
+    private var armedByFreshPress: Boolean = false
+
+    /**
+     * Devuelve true si el evento de tecla de selección (OK/Enter) debe consumirse
+     * para evitar que la pulsación larga que abrió el diálogo active una opción.
+     * Solo un KeyDown con repeatCount == 0 recibido dentro del diálogo inicia una pulsación válida.
+     */
+    fun shouldConsumeSelectEvent(isKeyDown: Boolean, isKeyUp: Boolean, repeatCount: Int): Boolean {
+        return when {
+            isKeyDown && repeatCount == 0 -> {
+                armedByFreshPress = true
+                false
+            }
+            isKeyDown && repeatCount > 0 -> !armedByFreshPress
+            isKeyUp -> {
+                if (!armedByFreshPress) {
+                    true
+                } else {
+                    armedByFreshPress = false
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+}
+
+@Composable
+fun WatchNextOptionsDialog(
+    item: NativeRecommendation,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onRemoveFromWatchNext: () -> Unit
+) {
+    val selectKeyGuard = remember(item.packageName, item.id) { DialogSelectKeyGuard() }
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(460.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MinimalColors.Surface)
+                .onPreviewKeyEvent { keyEvent ->
+                    val native = keyEvent.nativeKeyEvent
+                    val code = native.keyCode
+                    val isSelectKey = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+                        code == AndroidKeyEvent.KEYCODE_ENTER ||
+                        code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
+                    if (!isSelectKey) return@onPreviewKeyEvent false
+
+                    selectKeyGuard.shouldConsumeSelectEvent(
+                        isKeyDown = keyEvent.type == KeyEventType.KeyDown,
+                        isKeyUp = keyEvent.type == KeyEventType.KeyUp,
+                        repeatCount = native.repeatCount
+                    )
+                }
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(text = item.title, style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = listOfNotNull(
+                    item.appName.takeIf { it.isNotBlank() },
+                    item.subtitle?.takeIf { it.isNotBlank() }
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            DialogOptionButton("Continuar en ${item.appName}", onClick = {
+                onDismiss()
+                onOpen()
+            })
+            if (item.episodeDismissKey != null) {
+                DialogOptionButton("Quitar de Seguir viendo", onClick = onRemoveFromWatchNext)
+            } else {
+                Text(
+                    text = "No se puede ocultar solo este episodio porque ${item.appName} no informó un identificador de episodio (no se oculta la serie completa).",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = MinimalColors.TextSecondary)
+                )
+            }
             DialogOptionButton("Cerrar", onClick = onDismiss)
         }
     }

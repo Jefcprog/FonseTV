@@ -32,6 +32,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val PINNED_PACKAGES = stringPreferencesKey("pinned_packages_csv")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
         val UNHIDDEN_PACKAGES = stringSetPreferencesKey("unhidden_packages")
+        val DISMISSED_WATCH_NEXT = stringSetPreferencesKey("dismissed_watch_next_keys")
         val SHOW_NATIVE_ROWS = booleanPreferencesKey("show_native_rows")
         val SHOW_TMDB_ROWS = booleanPreferencesKey("show_tmdb_rows")
         val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
@@ -71,6 +72,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             pinnedPackages = pinnedList,
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
             unhiddenPackages = prefs[Keys.UNHIDDEN_PACKAGES] ?: emptySet(),
+            dismissedWatchNextKeys = prefs[Keys.DISMISSED_WATCH_NEXT] ?: emptySet(),
             showNativeRows = prefs[Keys.SHOW_NATIVE_ROWS] ?: true,
             showTmdbRows = prefs[Keys.SHOW_TMDB_ROWS] ?: true,
             reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
@@ -188,6 +190,16 @@ class LauncherPreferencesRepository(private val context: Context) {
             }
             prefs[Keys.HIDDEN_PACKAGES] = hidden
             prefs[Keys.UNHIDDEN_PACKAGES] = unhidden
+        }
+    }
+
+    suspend fun dismissWatchNextKey(episodeKey: String) {
+        val clean = episodeKey.trim()
+        if (clean.isEmpty()) return
+        context.launcherDataStore.edit { prefs ->
+            val current = (prefs[Keys.DISMISSED_WATCH_NEXT] ?: emptySet()).toMutableSet()
+            current.add(clean)
+            prefs[Keys.DISMISSED_WATCH_NEXT] = current
         }
     }
 }

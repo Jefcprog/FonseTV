@@ -581,20 +581,86 @@ fun AppTileCard(
     }
 }
 
+internal class SelectLongPressTracker {
+    var longPressConsumed: Boolean = false
+        private set
+
+    /**
+     * Devuelve un par (consumeEvent, triggerLongPress):
+     *  - Al iniciar una pulsación nueva (KeyDown con repeatCount == 0), reinicia siempre el estado.
+     *  - En la primera repetición (KeyDown con repeatCount > 0), marca longPressConsumed y dispara onLongPress una sola vez.
+     *  - En KeyUp con longPressConsumed activo, consume el KeyUp y limpia el estado para evitar onClick.
+     */
+    fun onSelectKeyEvent(isKeyDown: Boolean, isKeyUp: Boolean, repeatCount: Int): Pair<Boolean, Boolean> {
+        return when {
+            isKeyDown && repeatCount == 0 -> {
+                longPressConsumed = false
+                false to false
+            }
+            isKeyDown && repeatCount > 0 -> {
+                val shouldTrigger = !longPressConsumed
+                longPressConsumed = true
+                true to shouldTrigger
+            }
+            isKeyUp && longPressConsumed -> {
+                longPressConsumed = false
+                true to false
+            }
+            else -> false to false
+        }
+    }
+
+    fun shouldAllowClick(): Boolean = !longPressConsumed
+
+    fun onFocusLost() {
+        longPressConsumed = false
+    }
+}
+
 @Composable
 fun NativeMediaCard(
     item: NativeRecommendation,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onFocused: () -> Unit = {}
+    onFocused: () -> Unit = {},
+    onLongPress: () -> Unit = {}
 ) {
     val reducedMotion = LocalReducedMotion.current
+    val longPressTracker = remember(item.packageName, item.id) { SelectLongPressTracker() }
     Surface(
-        onClick = onClick,
+        onClick = {
+            if (longPressTracker.shouldAllowClick()) {
+                onClick()
+            }
+        },
         modifier = modifier
             .width(250.dp)
             .height(152.dp)
-            .onFocusChanged { if (it.isFocused) onFocused() },
+            .onFocusChanged { focusState ->
+                if (focusState.isFocused) {
+                    onFocused()
+                } else {
+                    longPressTracker.onFocusLost()
+                }
+            }
+            .onPreviewKeyEvent { keyEvent ->
+                val native = keyEvent.nativeKeyEvent
+                val code = native.keyCode
+                val isSelectKey = code == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
+                    code == AndroidKeyEvent.KEYCODE_ENTER ||
+                    code == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
+                if (!isSelectKey) return@onPreviewKeyEvent false
+
+                val (consume, triggerLongPress) = longPressTracker.onSelectKeyEvent(
+                    isKeyDown = keyEvent.type == KeyEventType.KeyDown,
+                    isKeyUp = keyEvent.type == KeyEventType.KeyUp,
+                    repeatCount = native.repeatCount
+                )
+                if (triggerLongPress) {
+                    onLongPress()
+                }
+                consume
+            },
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = MinimalColors.Surface,

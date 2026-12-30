@@ -39,6 +39,7 @@ import com.minimaltv.launcher.ui.screens.SearchScreen
 import com.minimaltv.launcher.ui.screens.SettingsScreen
 import com.minimaltv.launcher.ui.screens.TmdbConfigDialog
 import com.minimaltv.launcher.ui.screens.TmdbDetailDialog
+import com.minimaltv.launcher.ui.screens.WatchNextOptionsDialog
 import com.minimaltv.launcher.ui.theme.LocalReducedMotion
 import com.minimaltv.launcher.ui.theme.MinimalColors
 import com.minimaltv.launcher.ui.theme.MinimalTvTheme
@@ -215,6 +216,7 @@ private fun MinimalTvRoot(
         when {
             state.showTmdbConfigDialog -> viewModel.dismissTmdbConfigDialog()
             state.selectedTmdbItem != null -> viewModel.dismissTmdbDetail()
+            state.selectedWatchNextForMenu != null -> viewModel.dismissWatchNextMenu()
             state.selectedAppForMenu != null -> viewModel.dismissAppMenu()
             state.reorderingPackage != null -> viewModel.finishReordering()
             state.isEditMode -> viewModel.exitEditMode()
@@ -293,6 +295,7 @@ private fun MinimalTvRoot(
                         onMediaNext = viewModel::skipMediaNext,
                         onOpenNowPlayingApp = viewModel::openNowPlayingApp,
                         onOpenNativeItem = viewModel::openNativeRecommendation,
+                        onOpenWatchNextMenu = viewModel::openWatchNextMenu,
                         onOpenTmdbItem = viewModel::openTmdbDetail,
                         onOpenSettings = { viewModel.selectTab(LauncherTab.SETTINGS) },
                         onRequestTvPermission = onRequestTvPermission
@@ -367,6 +370,15 @@ private fun MinimalTvRoot(
             onMoveToFront = { viewModel.moveAppToFront(app.packageName) },
             onToggleHidden = { viewModel.setAppHidden(app.packageName, !app.isHidden) },
             onOpenAppInfo = { viewModel.openAppDetails(app.packageName) }
+        )
+    }
+
+    state.selectedWatchNextForMenu?.let { wnItem ->
+        WatchNextOptionsDialog(
+            item = wnItem,
+            onDismiss = viewModel::dismissWatchNextMenu,
+            onOpen = { viewModel.openNativeRecommendation(wnItem) },
+            onRemoveFromWatchNext = { viewModel.dismissWatchNextItem(wnItem) }
         )
     }
 

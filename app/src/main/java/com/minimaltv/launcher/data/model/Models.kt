@@ -30,7 +30,8 @@ data class NativeRecommendation(
     val posterUrl: String?,
     val intentUri: String?,
     val durationMs: Long,
-    val playbackPositionMs: Long
+    val playbackPositionMs: Long,
+    val episodeDismissKey: String? = null
 ) {
     val progressFraction: Float
         get() = if (durationMs > 0L && playbackPositionMs > 0L) {
@@ -113,6 +114,7 @@ data class LauncherPrefs(
     val pinnedPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val unhiddenPackages: Set<String> = emptySet(),
+    val dismissedWatchNextKeys: Set<String> = emptySet(),
     val showNativeRows: Boolean = true,
     val showTmdbRows: Boolean = true,
     val reducedMotion: Boolean = false,

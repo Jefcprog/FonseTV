@@ -4,6 +4,7 @@ import android.content.Intent
 import com.minimaltv.launcher.data.model.AppItem
 import com.minimaltv.launcher.data.model.LauncherPrefs
 import com.minimaltv.launcher.data.model.MediaType
+import com.minimaltv.launcher.data.model.NativeRecommendation
 import com.minimaltv.launcher.data.model.TmdbConnectionMode
 import com.minimaltv.launcher.data.model.TmdbRecommendation
 import com.minimaltv.launcher.ui.LauncherTab
@@ -102,11 +103,24 @@ class HomeNavigationTest {
             voteAverage = 8.0,
             availableInstalledApps = emptyList()
         )
+        val wnItem = NativeRecommendation(
+            id = 5L,
+            title = "The Detective Is Already Dead",
+            subtitle = "Temporada 2 · Episodio 12",
+            packageName = "com.crunchyroll.crunchyroid",
+            appName = "Crunchyroll",
+            posterUrl = null,
+            intentUri = "crunchyroll://watch/G212",
+            durationMs = 1_440_000L,
+            playbackPositionMs = 500_000L,
+            episodeDismissKey = "ep|com.crunchyroll.crunchyroid|the detective is already dead|s=2|e=12|t="
+        )
         val dirtyState = LauncherUiState(
             activeTab = LauncherTab.SETTINGS,
             prefs = savedPrefs,
             showTmdbConfigDialog = true,
             selectedAppForMenu = app,
+            selectedWatchNextForMenu = wnItem,
             selectedTmdbItem = tmdbItem,
             isEditMode = true,
             reorderingPackage = app.packageName,
@@ -118,6 +132,7 @@ class HomeNavigationTest {
         assertEquals(LauncherTab.HOME, reset.activeTab)
         assertFalse(reset.showTmdbConfigDialog)
         assertNull(reset.selectedAppForMenu)
+        assertNull(reset.selectedWatchNextForMenu)
         assertNull(reset.selectedTmdbItem)
         assertFalse(reset.isEditMode)
         assertNull(reset.reorderingPackage)
