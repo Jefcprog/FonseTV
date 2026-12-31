@@ -598,10 +598,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsRepo.setShowTmdbRows(enabled) }
     }
 
-    fun setReducedMotion(enabled: Boolean) {
-        viewModelScope.launch { prefsRepo.setReducedMotion(enabled) }
-    }
-
     fun setNightModeLevel(level: NightModeLevel) {
         if (level != NightModeLevel.OFF && !Settings.canDrawOverlays(appContext)) {
             openOverlayPermissionSettings()

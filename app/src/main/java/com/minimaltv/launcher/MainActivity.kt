@@ -87,8 +87,7 @@ class MainActivity : ComponentActivity() {
 
         val voiceAvailable = isVoiceSearchAvailable()
         setContent {
-            val state by viewModel.uiState.collectAsState()
-            MinimalTvTheme(forceReducedMotion = state.prefs.reducedMotion) {
+            MinimalTvTheme(forceReducedMotion = false) {
                 MinimalTvRoot(
                     viewModel = viewModel,
                     voiceAvailable = voiceAvailable,
@@ -334,7 +333,6 @@ private fun MinimalTvRoot(
                         onRequestTvPermission = onRequestTvPermission,
                         onToggleNativeRows = viewModel::setShowNativeRows,
                         onToggleTmdbRows = viewModel::setShowTmdbRows,
-                        onToggleReducedMotion = viewModel::setReducedMotion,
                         onSelectNightMode = viewModel::setNightModeLevel,
                         onRefreshNow = { viewModel.refreshAll(forceTmdb = true) },
                         onToggleOverlay = viewModel::toggleOverlay,

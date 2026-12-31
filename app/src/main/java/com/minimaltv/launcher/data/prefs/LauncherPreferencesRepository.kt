@@ -35,51 +35,59 @@ class LauncherPreferencesRepository(private val context: Context) {
         val DISMISSED_WATCH_NEXT = stringSetPreferencesKey("dismissed_watch_next_keys")
         val SHOW_NATIVE_ROWS = booleanPreferencesKey("show_native_rows")
         val SHOW_TMDB_ROWS = booleanPreferencesKey("show_tmdb_rows")
-        val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
         val NIGHT_MODE_LEVEL = stringPreferencesKey("night_mode_level")
         val OVERLAY_ENABLED = booleanPreferencesKey("overlay_enabled")
         val OVERLAY_CORNER = stringPreferencesKey("overlay_corner")
     }
 
     val prefsFlow: Flow<LauncherPrefs> = context.launcherDataStore.data.map { prefs ->
-        val savedKey = prefs[Keys.TMDB_API_KEY].orEmpty().trim()
-        val effectiveKey = if (savedKey.isNotBlank()) savedKey else BuildConfig.DEFAULT_TMDB_API_KEY
-        val savedProxy = prefs[Keys.TMDB_PROXY_URL].orEmpty().trim()
-        val effectiveProxy = if (savedProxy.isNotBlank()) savedProxy else BuildConfig.DEFAULT_TMDB_PROXY_URL
-        val savedModeRaw = prefs[Keys.TMDB_MODE]
-        val effectiveMode = TmdbEndpointValidator.resolveInitialMode(savedModeRaw, effectiveProxy)
-        val pinnedRaw = prefs[Keys.PINNED_PACKAGES].orEmpty()
-        val pinnedList = pinnedRaw
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        mapPreferencesToLauncherPrefs(prefs)
+    }
 
-        val corner = runCatching {
-            OverlayCorner.valueOf(prefs[Keys.OVERLAY_CORNER] ?: OverlayCorner.TOP_END.name)
-        }.getOrDefault(OverlayCorner.TOP_END)
+    companion object {
+        internal fun mapPreferencesToLauncherPrefs(
+            prefs: Preferences,
+            defaultTmdbApiKey: String = BuildConfig.DEFAULT_TMDB_API_KEY,
+            defaultTmdbProxyUrl: String = BuildConfig.DEFAULT_TMDB_PROXY_URL
+        ): LauncherPrefs {
+            val savedKey = prefs[Keys.TMDB_API_KEY].orEmpty().trim()
+            val effectiveKey = if (savedKey.isNotBlank()) savedKey else defaultTmdbApiKey
+            val savedProxy = prefs[Keys.TMDB_PROXY_URL].orEmpty().trim()
+            val effectiveProxy = if (savedProxy.isNotBlank()) savedProxy else defaultTmdbProxyUrl
+            val savedModeRaw = prefs[Keys.TMDB_MODE]
+            val effectiveMode = TmdbEndpointValidator.resolveInitialMode(savedModeRaw, effectiveProxy)
+            val pinnedRaw = prefs[Keys.PINNED_PACKAGES].orEmpty()
+            val pinnedList = pinnedRaw
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
 
-        val nightMode = runCatching {
-            NightModeLevel.valueOf(prefs[Keys.NIGHT_MODE_LEVEL] ?: NightModeLevel.OFF.name)
-        }.getOrDefault(NightModeLevel.OFF)
+            val corner = runCatching {
+                OverlayCorner.valueOf(prefs[Keys.OVERLAY_CORNER] ?: OverlayCorner.TOP_END.name)
+            }.getOrDefault(OverlayCorner.TOP_END)
 
-        LauncherPrefs(
-            tmdbMode = effectiveMode,
-            tmdbApiKey = effectiveKey,
-            tmdbProxyUrl = effectiveProxy,
-            hasCustomTmdbKey = savedKey.isNotBlank(),
-            region = prefs[Keys.REGION] ?: "EC",
-            language = prefs[Keys.LANGUAGE] ?: "es-MX",
-            pinnedPackages = pinnedList,
-            hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
-            unhiddenPackages = prefs[Keys.UNHIDDEN_PACKAGES] ?: emptySet(),
-            dismissedWatchNextKeys = prefs[Keys.DISMISSED_WATCH_NEXT] ?: emptySet(),
-            showNativeRows = prefs[Keys.SHOW_NATIVE_ROWS] ?: true,
-            showTmdbRows = prefs[Keys.SHOW_TMDB_ROWS] ?: true,
-            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
-            nightModeLevel = nightMode,
-            overlayEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
-            overlayCorner = corner
-        )
+            val nightMode = runCatching {
+                NightModeLevel.valueOf(prefs[Keys.NIGHT_MODE_LEVEL] ?: NightModeLevel.OFF.name)
+            }.getOrDefault(NightModeLevel.OFF)
+
+            return LauncherPrefs(
+                tmdbMode = effectiveMode,
+                tmdbApiKey = effectiveKey,
+                tmdbProxyUrl = effectiveProxy,
+                hasCustomTmdbKey = savedKey.isNotBlank(),
+                region = prefs[Keys.REGION] ?: "EC",
+                language = prefs[Keys.LANGUAGE] ?: "es-MX",
+                pinnedPackages = pinnedList,
+                hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
+                unhiddenPackages = prefs[Keys.UNHIDDEN_PACKAGES] ?: emptySet(),
+                dismissedWatchNextKeys = prefs[Keys.DISMISSED_WATCH_NEXT] ?: emptySet(),
+                showNativeRows = prefs[Keys.SHOW_NATIVE_ROWS] ?: true,
+                showTmdbRows = prefs[Keys.SHOW_TMDB_ROWS] ?: true,
+                nightModeLevel = nightMode,
+                overlayEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
+                overlayCorner = corner
+            )
+        }
     }
 
     suspend fun updateTmdbMode(mode: TmdbConnectionMode) {
@@ -116,10 +124,6 @@ class LauncherPreferencesRepository(private val context: Context) {
 
     suspend fun setShowTmdbRows(enabled: Boolean) {
         context.launcherDataStore.edit { it[Keys.SHOW_TMDB_ROWS] = enabled }
-    }
-
-    suspend fun setReducedMotion(enabled: Boolean) {
-        context.launcherDataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
     }
 
     suspend fun setNightModeLevel(level: NightModeLevel) {

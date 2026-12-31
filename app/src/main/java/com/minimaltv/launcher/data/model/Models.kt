@@ -117,7 +117,6 @@ data class LauncherPrefs(
     val dismissedWatchNextKeys: Set<String> = emptySet(),
     val showNativeRows: Boolean = true,
     val showTmdbRows: Boolean = true,
-    val reducedMotion: Boolean = false,
     val nightModeLevel: NightModeLevel = NightModeLevel.OFF,
     val overlayEnabled: Boolean = false,
     val overlayCorner: OverlayCorner = OverlayCorner.TOP_END

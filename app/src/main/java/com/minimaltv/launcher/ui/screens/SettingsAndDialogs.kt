@@ -78,7 +78,6 @@ fun SettingsScreen(
     onRequestTvPermission: () -> Unit,
     onToggleNativeRows: (Boolean) -> Unit,
     onToggleTmdbRows: (Boolean) -> Unit,
-    onToggleReducedMotion: (Boolean) -> Unit,
     onSelectNightMode: (NightModeLevel) -> Unit,
     onRefreshNow: () -> Unit,
     onToggleOverlay: () -> Unit,
@@ -207,13 +206,6 @@ fun SettingsScreen(
                         label = if (state.prefs.showTmdbRows) "Recomendados por app: ACTIVO" else "Recomendados por app: DESACTIVADO",
                         highlighted = state.prefs.showTmdbRows,
                         onClick = { onToggleTmdbRows(!state.prefs.showTmdbRows) }
-                    )
-                }
-                item {
-                    SettingsActionButton(
-                        label = if (state.prefs.reducedMotion) "Movimiento reducido: ACTIVO" else "Movimiento reducido: NO",
-                        highlighted = state.prefs.reducedMotion,
-                        onClick = { onToggleReducedMotion(!state.prefs.reducedMotion) }
                     )
                 }
                 item {
